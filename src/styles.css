@@ -63,3 +63,12 @@
   color: #70d9ed;
   box-shadow: 0 0 0 1px rgba(54, 165, 189, 0.15);
 }
+/* NETRA 3D interaction */
+.lab-canvas-wrap canvas {
+  touch-action: none !important;
+  cursor: grab;
+}
+
+.lab-canvas-wrap canvas:active {
+  cursor: grabbing;
+}
