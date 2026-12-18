@@ -24,52 +24,72 @@ export interface Workstation {
   lastSeen: string;
 }
 
-const labIds: LabId[] = ['Lab-1', 'Lab-2', 'Lab-3', 'Lab-4'];
+const labIds: LabId[] = [
+  'Lab-1',
+  'Lab-2',
+  'Lab-3',
+  'Lab-4',
+];
 
-// Six horizontal desk positions across the room.
-const deskX = [-7.5, -4.5, -1.5, 1.5, 4.5, 7.5];
+// Two rows positioned on the left and right sides.
+const rowX = [-4.15, 4.15];
 
-// Two parallel rows.
-const rowZ = [-3.2, 3.2];
+// Six shared tables arranged from front to back.
+const deskZ = [8, 4.8, 1.6, -1.6, -4.8, -8];
 
-// Three PCs placed side by side on each table.
-const seatOffset = [-0.72, 0, 0.72];
+// Three PCs side by side on each shared table.
+const seatOffset = [-0.43, 0, 0.43];
 
-const offline = new Set([5, 16, 41, 68, 93, 119]);
-const risk = new Set([8, 13, 19, 32, 57, 74, 101, 128]);
+const offline = new Set([
+  5, 16, 41, 68, 93, 119,
+]);
+
+const risk = new Set([
+  8, 13, 19, 32, 57, 74, 101, 128,
+]);
 
 export const workstations: Workstation[] = labIds.flatMap(
   (labId, labIndex) =>
     Array.from({ length: 36 }, (_, index) => {
+      // Each lab has 2 rows of 18 PCs.
       const row = Math.floor(index / 18) + 1;
+
+      // Position within the current row.
       const withinRow = index % 18;
 
+      // Three PCs per shared table.
       const desk = Math.floor(withinRow / 3) + 1;
       const seat = (withinRow % 3) + 1;
 
       const globalNumber = labIndex * 36 + index + 1;
 
-      const status = offline.has(globalNumber)
+      const status: PcStatus = offline.has(globalNumber)
         ? 'Offline'
         : risk.has(globalNumber)
           ? 'At risk'
           : 'Online';
 
-      const x = deskX[desk - 1] + seatOffset[seat - 1];
-      const z = rowZ[row - 1];
+      // Local coordinates inside each laboratory.
+      const x = rowX[row - 1] + seatOffset[seat - 1];
+      const z = deskZ[desk - 1];
+
+      const pcNumber = index + 1;
 
       return {
-        id: `${labId.toUpperCase()}-PC-${String(index + 1).padStart(2, '0')}`,
+        id: `${labId.toUpperCase()}-PC-${String(pcNumber).padStart(2, '0')}`,
+
         name: `${labId} · Row ${row} · Desk ${String(desk).padStart(2, '0')}`,
+
         labId,
         row,
         desk,
         column: desk,
         seat,
+
         x,
         z,
 
-        ip: `192.168.${10 + labIndex}.${100 + index + 1}`,
+        ip: `192.168.${10 + labIndex}.${100 + pcNumber}`,
 
         mac: `D8:3A:${(labIndex + 10)
           .toString(16)
@@ -85,34 +105,31 @@ export const workstations: Workstation[] = labIds.flatMap(
           .padStart(2, '0')
           .toUpperCase()}`,
 
-        os: index % 3 === 0 ? 'Ubuntu 24.04' : 'Windows 11 Pro',
+        os: index % 3 === 0
+          ? 'Ubuntu 24.04'
+          : 'Windows 11 Pro',
 
         status,
 
-        user:
-          status === 'Offline'
-            ? '—'
-            : `student${String((index % 30) + 1).padStart(2, '0')}`,
+        user: status === 'Offline'
+          ? '—'
+          : `student${String((index % 30) + 1).padStart(2, '0')}`,
 
-        cpu:
-          status === 'Offline'
-            ? 0
-            : 12 + ((globalNumber * 17) % 64),
+        cpu: status === 'Offline'
+          ? 0
+          : 12 + ((globalNumber * 17) % 64),
 
-        memory:
-          status === 'Offline'
-            ? 0
-            : 28 + ((globalNumber * 11) % 58),
+        memory: status === 'Offline'
+          ? 0
+          : 28 + ((globalNumber * 11) % 58),
 
-        usage:
-          status === 'Offline'
-            ? 0
-            : 8 + ((globalNumber * 9) % 76),
+        usage: status === 'Offline'
+          ? 0
+          : 8 + ((globalNumber * 9) % 76),
 
-        lastSeen:
-          status === 'Offline'
-            ? `${globalNumber % 3 + 1} hr ago`
-            : 'Just now',
+        lastSeen: status === 'Offline'
+          ? `${globalNumber % 3 + 1} hr ago`
+          : 'Just now',
       };
     })
 );
