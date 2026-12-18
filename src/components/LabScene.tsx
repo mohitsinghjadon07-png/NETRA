@@ -164,10 +164,10 @@ function RoomShell({
       {/* Instructor desk */}
       <group position={[0, 0, -9.8]}>
         <Part
-  position={[centerX, 0.82, centerZ]}
-  size={[3.8, 0.13, 2.65]}
-  color="#596777"
-/>
+          position={[0, 0.9, 0]}
+          size={[2.3, 0.16, 0.85]}
+          color="#596777"
+        />
         <Part
           position={[0, 1.55, -0.28]}
           size={[2.2, 1.05, 0.08]}
@@ -398,16 +398,16 @@ function DeskRow({
 
         return (
           <group key={desk}>
-            {/* Long shared table, aligned front-to-back */}
+            {/* Wider shared table for three spaced computers */}
             <Part
               position={[centerX, 0.82, centerZ]}
-              size={[1.55, 0.13, 2.65]}
+              size={[4.1, 0.13, 2.65]}
               color="#596777"
             />
 
             {/* Table legs */}
-           {[-1.65, 1.65].map((dx) =>
-  [-1.08, 1.08].map((dz) => (
+            {[-1.85, 1.85].map((dx) =>
+              [-1.08, 1.08].map((dz) => (
                 <Part
                   key={`${desk}-${dx}-${dz}`}
                   position={[centerX + dx, 0.4, centerZ + dz]}
@@ -418,6 +418,7 @@ function DeskRow({
               ))
             )}
 
+            {/* Three computers with increased spacing */}
             {deskStations.map((station) => (
               <PcUnit
                 key={station.id}
@@ -428,7 +429,7 @@ function DeskRow({
               />
             ))}
 
-            {/* Three chairs behind the table */}
+            {/* Three chairs */}
             {deskStations.map((station) => (
               <Chair
                 key={`chair-${station.id}`}
@@ -483,7 +484,6 @@ function CameraDirector({
         selected.z
       );
     } else {
-      // Default human-eye viewpoint inside the selected lab.
       destination.current.set(offset, 2.2, 10.4);
       target.current.set(offset, 1.15, 0);
     }
@@ -579,8 +579,7 @@ function LabContents({
           <group key={labId}>
             <RoomShell labId={labId} active={isActive} />
 
-            {/* IMPORTANT: workstation coordinates are local to each room.
-                Move both rows by the same room offset as the room shell. */}
+            {/* Move each lab's computers with its room */}
             <group position={[offset, 0, 0]}>
               <DeskRow
                 stations={rowOne}
