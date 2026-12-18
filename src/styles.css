@@ -20,3 +20,46 @@
 .instructor-tag{padding:2px 5px;border:1px solid #e1e7ef;border-radius:4px;background:rgba(255,255,255,.85);color:#748297;font:700 7px 'DM Mono',monospace;letter-spacing:.08em;white-space:nowrap}
 
 .webgl-fallback{height:100%;min-height:300px;padding:30px;display:grid;place-items:center;background:#f7f9fc;color:#7b899a;font-size:10px;text-align:center}
+/* Laboratory selector */
+.lab-selector {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 18px;
+}
+
+.lab-selector-button {
+  min-width: 145px;
+  padding: 11px 14px;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  border: 1px solid #304153;
+  border-radius: 8px;
+  background: #1d2936;
+  color: #c4d1df;
+  cursor: pointer;
+  transition: 0.2s ease;
+}
+
+.lab-selector-button span {
+  font-weight: 700;
+}
+
+.lab-selector-button small {
+  margin-left: auto;
+  color: #91a1b3;
+  font-size: 9px;
+}
+
+.lab-selector-button:hover {
+  background: #263849;
+  border-color: #47768e;
+}
+
+.lab-selector-button.active {
+  background: #203b4b;
+  border-color: #36a5bd;
+  color: #70d9ed;
+  box-shadow: 0 0 0 1px rgba(54, 165, 189, 0.15);
+}
