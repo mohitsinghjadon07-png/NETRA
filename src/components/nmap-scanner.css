@@ -1,0 +1,23 @@
+.netra-nmap{padding:20px;margin:16px 0;color:#e8edf5;background:#19222e;border:1px solid #2a3949;border-radius:12px}
+.netra-nmap-head{display:flex;justify-content:space-between;gap:16px;align-items:flex-start}
+.netra-nmap-eyebrow{font:10px monospace;letter-spacing:.12em;color:#65cce0}
+.netra-nmap-head h2{font-size:22px;margin:7px 0;color:#edf3f8}
+.netra-nmap-head p{font-size:13px;color:#91a1b3;margin:0}
+.netra-nmap-mode{font:10px monospace;color:#83cfe0;border:1px solid #385366;padding:7px 9px;border-radius:6px}
+.netra-nmap-controls{display:flex;align-items:end;gap:12px;margin:20px 0}
+.netra-nmap-controls label{display:flex;flex-direction:column;gap:7px;flex:1;font:10px monospace;color:#91a5b8;text-transform:uppercase}
+.netra-nmap-controls input,.netra-nmap-controls select{height:39px;border:1px solid #3a4d60;border-radius:7px;padding:0 11px;background:#111b26;color:#e5edf5}
+.netra-nmap-controls button{height:39px;border:0;border-radius:7px;padding:0 16px;background:#087f9b;color:white;cursor:pointer}
+.netra-nmap-controls button:disabled{opacity:.6;cursor:wait}
+.netra-nmap-terminal{background:#0b1119;border:1px solid #304354;border-radius:8px;padding:12px 14px;font:11px/1.7 monospace;color:#c4d1de}
+.netra-nmap-terminal div{color:#8398ab;border-bottom:1px solid #29394a;padding-bottom:8px}.netra-nmap-terminal b{margin-left:12px;color:#afbdcb}
+.netra-nmap-terminal p{margin:7px 0}.netra-nmap-error{color:#ff999e}
+.netra-nmap-note{padding:11px;border:1px solid #344a56;border-radius:7px;background:#192b35;color:#a8c0cd;font-size:11px;line-height:1.6}
+.netra-nmap-table-wrap{overflow:auto;margin-top:15px}
+.netra-nmap table{width:100%;border-collapse:collapse;font-size:11px}
+.netra-nmap th,.netra-nmap td{text-align:left;padding:11px;border-bottom:1px solid #2a3949;white-space:nowrap}
+.netra-nmap th{font:9px monospace;color:#93a5b8}
+.netra-nmap td{color:#c0ccda}
+.netra-nmap-online{color:#58d6a2}
+.netra-nmap-empty{text-align:center;padding:35px 10px;color:#91a1b3;font-size:12px}
+@media(max-width:650px){.netra-nmap-head{flex-direction:column}.netra-nmap-controls{flex-direction:column;align-items:stretch}.netra-nmap-controls label{min-width:0}.netra-nmap-controls button{width:100%}}
