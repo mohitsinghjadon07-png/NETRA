@@ -164,10 +164,10 @@ function RoomShell({
       {/* Instructor desk */}
       <group position={[0, 0, -9.8]}>
         <Part
-          position={[0, 0.9, 0]}
-          size={[2.3, 0.16, 0.85]}
-          color="#596777"
-        />
+  position={[centerX, 0.82, centerZ]}
+  size={[3.8, 0.13, 2.65]}
+  color="#596777"
+/>
         <Part
           position={[0, 1.55, -0.28]}
           size={[2.2, 1.05, 0.08]}
@@ -406,8 +406,8 @@ function DeskRow({
             />
 
             {/* Table legs */}
-            {[-0.58, 0.58].map((dx) =>
-              [-1.08, 1.08].map((dz) => (
+           {[-1.65, 1.65].map((dx) =>
+  [-1.08, 1.08].map((dz) => (
                 <Part
                   key={`${desk}-${dx}-${dz}`}
                   position={[centerX + dx, 0.4, centerZ + dz]}
