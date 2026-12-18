@@ -1,10 +1,11 @@
 
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import {
-  Activity, AlertTriangle, ArrowDownRight, ArrowUpRight, Bell, ChevronDown,
-  ChevronRight, CircleHelp, Clock3, Command, Cpu, Download, Eye, FileClock,
-  LayoutDashboard, Menu, Monitor, MoreHorizontal, Network, Search,
-  Settings2, Shield, ShieldAlert, ShieldCheck, Wifi, X,
+  Activity, AlertTriangle, ArrowDownRight, ArrowUpRight, Bell,
+  ChevronDown, ChevronRight, CircleHelp, Clock3, Command, Cpu,
+  Download, Eye, FileClock, LayoutDashboard, Menu, Monitor,
+  MoreHorizontal, Network, Search, Settings2, Shield, ShieldAlert,
+  ShieldCheck, Wifi, X,
 } from 'lucide-react';
 
 import { LabScene } from './components/LabScene';
@@ -48,7 +49,11 @@ function StatusPill({ status }: { status: Workstation['status'] }) {
 }
 
 function SeverityPill({ severity }: { severity: LabAlert['severity'] }) {
-  return <span className={`severity-pill severity-${severity.toLowerCase()}`}>{severity}</span>;
+  return (
+    <span className={`severity-pill severity-${severity.toLowerCase()}`}>
+      {severity}
+    </span>
+  );
 }
 
 function NetraLogo() {
@@ -113,7 +118,7 @@ function DeviceInspector({
       <div className="inspector-empty">
         <div className="empty-icon"><Monitor size={22} /></div>
         <strong>Select a workstation</strong>
-        <span>Select a PC in the 3D room to inspect its details.</span>
+        <span>Select a PC in the active laboratory to inspect its details.</span>
       </div>
     );
   }
@@ -212,14 +217,18 @@ function LabExperience({
   setFocusCounter: (value: number) => void;
   showLabels: boolean;
 }) {
-  const [activeLab, setActiveLab] = useState<LabId>('Lab-1');
+  // Lab-2 is the default starting room.
+  const [activeLab, setActiveLab] = useState<LabId>('Lab-2');
   const [filter, setFilter] = useState('All systems');
   const [findQuery, setFindQuery] = useState('');
 
   useEffect(() => {
-    if (selected) setActiveLab(selected.labId);
+    if (selected) {
+      setActiveLab(selected.labId);
+    }
   }, [selected]);
 
+  // Dashboard lists and statistics remain limited to the active lab.
   const labStations = useMemo(
     () => workstations.filter((station) => station.labId === activeLab),
     [activeLab],
@@ -292,10 +301,15 @@ function LabExperience({
             <div className="view-badge"><span />3D VIEW</div>
           </div>
 
+          {/* IMPORTANT: pass all 144 PCs so neighboring rooms can be rendered.
+              LabScene uses activeLab to restrict click interaction. */}
           <LabScene
-            stations={labStations}
+            stations={workstations}
+            activeLab={activeLab}
             selectedId={selected?.labId === activeLab ? selected.id : null}
-            onSelect={setSelected}
+            onSelect={(station) => {
+              if (station.labId === activeLab) setSelected(station);
+            }}
             focusCounter={focusCounter}
             showLabels={showLabels}
           />
@@ -315,7 +329,7 @@ function LabExperience({
           <div className="card-header">
             <div>
               <div className="card-title">Device inspector</div>
-              <div className="card-subtitle">{selected ? 'Selected endpoint details' : 'No workstation selected'}</div>
+              <div className="card-subtitle">{selected?.labId === activeLab ? 'Selected endpoint details' : 'No workstation selected'}</div>
             </div>
             <MoreHorizontal size={18} />
           </div>
@@ -336,7 +350,11 @@ function LabExperience({
           <div className="list-tools">
             <label className="search-box">
               <Search size={14} />
-              <input value={findQuery} onChange={(e) => setFindQuery(e.target.value)} placeholder="Find a PC or IP address" />
+              <input
+                value={findQuery}
+                onChange={(e) => setFindQuery(e.target.value)}
+                placeholder="Find a PC or IP address"
+              />
             </label>
             <select value={filter} onChange={(e) => setFilter(e.target.value)}>
               <option>All systems</option>
@@ -416,7 +434,10 @@ function DevicesPage({ onSelect }: { onSelect: (station: Workstation) => void })
         <div className="table-wrap">
           <table>
             <thead>
-              <tr><th>DEVICE</th><th>LAB</th><th>ROW / DESK</th><th>IP ADDRESS</th><th>STATUS</th><th>CPU</th><th>MEMORY</th></tr>
+              <tr>
+                <th>DEVICE</th><th>LAB</th><th>ROW / DESK</th>
+                <th>IP ADDRESS</th><th>STATUS</th><th>CPU</th><th>MEMORY</th>
+              </tr>
             </thead>
             <tbody>
               {rows.map((device) => (
@@ -455,7 +476,9 @@ function AlertsPage() {
         </div>
         <div className="table-wrap">
           <table>
-            <thead><tr><th>ALERT</th><th>WORKSTATION</th><th>SEVERITY</th><th>DETECTED</th><th>STATE</th></tr></thead>
+            <thead>
+              <tr><th>ALERT</th><th>WORKSTATION</th><th>SEVERITY</th><th>DETECTED</th><th>STATE</th></tr>
+            </thead>
             <tbody>
               {rows.map((alert) => (
                 <tr key={alert.id}>
@@ -490,7 +513,10 @@ function NetworkPage() {
       </section>
       <div className="privacy-banner">
         <ShieldCheck size={18} />
-        <div><b>Authorized telemetry only</b><p>Use endpoint and network metadata approved by your institution.</p></div>
+        <div>
+          <b>Authorized telemetry only</b>
+          <p>Use endpoint and network metadata approved by your institution.</p>
+        </div>
       </div>
     </>
   );
@@ -507,7 +533,11 @@ function ReportsPage() {
         title="Reports"
         eyebrow="LABORATORY ANALYTICS"
         description="Summary of all four modeled laboratories."
-        action={<button className="btn btn-secondary" onClick={() => exportCsv('netra-lab-summary.csv', workstations)}><Download size={15} /> Export inventory</button>}
+        action={
+          <button className="btn btn-secondary" onClick={() => exportCsv('netra-lab-summary.csv', workstations)}>
+            <Download size={15} /> Export inventory
+          </button>
+        }
       />
       <div className="stats-row">
         <StatCard icon={Monitor} label="Total workstations" value={workstations.length} hint="4 × 36 PCs" tone="blue" />
@@ -591,7 +621,9 @@ export default function App() {
   const navigate = useCallback((next: Page) => {
     setPage(next);
     setMobileNav(false);
-    if (next !== '3D Laboratory' && next !== 'Overview') setSelected(null);
+    if (next !== '3D Laboratory' && next !== 'Overview') {
+      setSelected(null);
+    }
   }, []);
 
   useEffect(() => {
@@ -599,45 +631,80 @@ export default function App() {
       const next = (event as CustomEvent<Page>).detail;
       if (next) navigate(next);
     };
+
     window.addEventListener('netra:navigate', handler);
     return () => window.removeEventListener('netra:navigate', handler);
   }, [navigate]);
 
   const onlineCount = workstations.filter((station) => station.status === 'Online').length;
-  const openAlerts = useMemo(() => alerts.filter((a) => a.state !== 'Resolved').length, []);
+  const openAlerts = useMemo(
+    () => alerts.filter((alert) => alert.state !== 'Resolved').length,
+    [],
+  );
 
   return (
     <div className="app-shell">
-      {mobileNav && <button className="mobile-scrim" onClick={() => setMobileNav(false)} aria-label="Close navigation" />}
+      {mobileNav && (
+        <button
+          className="mobile-scrim"
+          onClick={() => setMobileNav(false)}
+          aria-label="Close navigation"
+        />
+      )}
 
       <aside className={`sidebar ${mobileNav ? 'sidebar-open' : ''}`}>
         <NetraLogo />
+
         <div className="workspace-selector">
           <span className="workspace-avatar">CL</span>
           <span><b>Campus Lab</b><small>4 Laboratories</small></span>
           <ChevronDown size={14} />
         </div>
+
         <div className="nav-section-label">WORKSPACE</div>
+
         <nav className="sidebar-nav">
           {nav.map(({ title, icon: Icon, page: itemPage }) => (
-            <button key={title} className={`nav-link ${page === itemPage ? 'nav-active' : ''}`} onClick={() => navigate(itemPage)}>
-              <Icon size={17} /><span>{title}</span>
+            <button
+              key={title}
+              className={`nav-link ${page === itemPage ? 'nav-active' : ''}`}
+              onClick={() => navigate(itemPage)}
+            >
+              <Icon size={17} />
+              <span>{title}</span>
               {title === 'Alerts' && <i className="nav-badge">{openAlerts}</i>}
             </button>
           ))}
         </nav>
+
         <div className="sidebar-bottom">
-          <div className="help-card"><CircleHelp size={17} /><div><b>Need a hand?</b><span>NETRA setup guide</span></div><ChevronRight size={14} /></div>
-          <div className="sidebar-foot"><span>NETRA CONSOLE</span><span>BUILD 2.1.0</span></div>
+          <div className="help-card">
+            <CircleHelp size={17} />
+            <div><b>Need a hand?</b><span>NETRA setup guide</span></div>
+            <ChevronRight size={14} />
+          </div>
+          <div className="sidebar-foot">
+            <span>NETRA CONSOLE</span>
+            <span>BUILD 2.1.0</span>
+          </div>
         </div>
       </aside>
 
       <main className="main-area">
         <header className="topbar">
           <div className="topbar-left">
-            <button className="icon-btn mobile-menu-btn" onClick={() => setMobileNav(true)} aria-label="Open navigation"><Menu size={19} /></button>
-            <div className="breadcrumb"><span>NETRA</span><ChevronRight size={13} /><b>{page}</b></div>
+            <button
+              className="icon-btn mobile-menu-btn"
+              onClick={() => setMobileNav(true)}
+              aria-label="Open navigation"
+            >
+              <Menu size={19} />
+            </button>
+            <div className="breadcrumb">
+              <span>NETRA</span><ChevronRight size={13} /><b>{page}</b>
+            </div>
           </div>
+
           <div className="topbar-right">
             <label className="global-search">
               <Search size={15} />
@@ -650,25 +717,38 @@ export default function App() {
                 placeholder="Search devices…"
               />
             </label>
+
             <span className="api-pill"><i />DEMO MODE</span>
-            <button className="icon-btn notice-button" aria-label="View alerts" onClick={() => setNoticeOpen(!noticeOpen)}>
+
+            <button
+              className="icon-btn notice-button"
+              aria-label="View alerts"
+              onClick={() => setNoticeOpen(!noticeOpen)}
+            >
               <Bell size={17} /><i />
             </button>
+
             <div className="user-chip">
               <span className="user-avatar">AD</span>
               <span><b>Administrator</b><small>Lab operations</small></span>
               <ChevronDown size={14} />
             </div>
+
             {noticeOpen && (
               <div className="notification-popover">
                 <b>Recent alerts</b>
                 {alerts.slice(0, 3).map((alert) => (
                   <div key={alert.id}>
                     <AlertTriangle size={14} />
-                    <span><strong>{alert.title}</strong><small>{alert.workstation} · {alert.time}</small></span>
+                    <span>
+                      <strong>{alert.title}</strong>
+                      <small>{alert.workstation} · {alert.time}</small>
+                    </span>
                   </div>
                 ))}
-                <button onClick={() => { navigate('Alerts'); setNoticeOpen(false); }}>Open alert queue <ChevronRight size={13} /></button>
+                <button onClick={() => { navigate('Alerts'); setNoticeOpen(false); }}>
+                  Open alert queue <ChevronRight size={13} />
+                </button>
               </div>
             )}
           </div>
@@ -685,20 +765,32 @@ export default function App() {
               showLabels={showLabels}
             />
           )}
+
           {page === 'Devices' && (
-            <DevicesPage onSelect={(station) => {
-              setSelected(station);
-              setPage('3D Laboratory');
-            }} />
+            <DevicesPage
+              onSelect={(station) => {
+                setSelected(station);
+                setPage('3D Laboratory');
+              }}
+            />
           )}
+
           {page === 'Alerts' && <AlertsPage />}
           {page === 'Network activity' && <NetworkPage />}
           {page === 'Reports' && <ReportsPage />}
-          {page === 'Settings' && <SettingsPage showLabels={showLabels} setShowLabels={setShowLabels} />}
+          {page === 'Settings' && (
+            <SettingsPage
+              showLabels={showLabels}
+              setShowLabels={setShowLabels}
+            />
+          )}
 
           <footer className="page-footer">
             <span>© 2026 NETRA · Laboratory security console</span>
-            <span><i /> {onlineCount} / {workstations.length} endpoints online <b>·</b> sample inventory</span>
+            <span>
+              <i /> {onlineCount} / {workstations.length} endpoints online
+              <b>·</b> sample inventory
+            </span>
           </footer>
         </div>
       </main>
