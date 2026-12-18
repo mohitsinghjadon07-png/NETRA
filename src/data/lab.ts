@@ -38,7 +38,7 @@ const rowX = [-4.15, 4.15];
 const deskZ = [8, 4.8, 1.6, -1.6, -4.8, -8];
 
 // Three PCs side by side on each shared table.
-const seatOffset = [-0.43, 0, 0.43];
+const seatOffset = [-1.15, 0, 1.15];
 
 const offline = new Set([
   5, 16, 41, 68, 93, 119,
