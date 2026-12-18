@@ -1,0 +1,45 @@
+/* NETRA Dark Slate Theme — import this after your existing styles.css */
+:root { color-scheme: dark; }
+html, body, #root { background:#10151d; color:#e8edf5; }
+.app-shell,.main-area,.topbar { background:#10151d; color:#e8edf5; }
+.sidebar { background:#141c27; border-color:#263343; color:#dbe5f0; }
+.workspace-selector,.help-card { background:#1b2633; border-color:#2b3949; }
+.nav-link { color:#98a8ba; }
+.nav-link:hover { background:#202d3b; color:#e5edf5; }
+.nav-active { background:#1c3443 !important; color:#67d8eb !important; }
+.topbar { border-color:#263343; }
+.breadcrumb,.breadcrumb b,.user-chip b,.page-heading h1 { color:#edf3f8; }
+.global-search,.search-box,.list-tools select,.table-toolbar select {
+  background:#17212c; border-color:#2a3949; color:#e4edf5;
+}
+.global-search input,.search-box input { color:#e4edf5; }
+.page-heading p,.eyebrow,.overline,.card-subtitle { color:#91a1b3; }
+.card,.stat-card { background:#19222e; border:1px solid #2a3949; box-shadow:0 8px 26px rgba(0,0,0,.14); }
+.card-title { color:#e3ebf4; }
+.stat-copy>strong { color:#f0f5fa; }
+.btn { background:#202c39; border-color:#354659; color:#dce6f0; }
+.btn-primary { background:#087f9b; border-color:#087f9b; color:white; }
+.status-online { background:#16372d; border-color:#245d49; color:#58d6a2; }
+.status-at-risk { background:#3c3020; border-color:#69502c; color:#efbd6c; }
+.status-offline { background:#28313c; border-color:#46515f; color:#aab6c4; }
+th { color:#93a5b8; }
+td { color:#afbdcc; border-color:#2a3949; }
+tbody tr:hover td { background:#202d3b; }
+.setting-row,.alert-list-row { border-color:#2a3949; }
+.setting-row b,.alert-row-copy b { color:#e0e9f2; }
+.setting-row span,.settings-note,.alert-row-copy span { color:#97a9bb; }
+.settings-card code { background:#202c39; border-color:#354659; color:#a9c3d7; }
+.integration-status b { color:#e0e9f2; }
+.page-footer { color:#8798aa; }
+.lab-canvas-wrap { background:#111923; }
+.scene-hint,.scene-status { background:rgba(20,29,40,.92); border-color:#344557; color:#a9b8c8; }
+.scene-tooltip { background:#1b2734; border-color:#3a4c60; }
+.scene-tooltip strong { color:#eaf2fa; }
+.scene-tooltip span { color:#9babbc; }
+.workstation-chip { background:#1d2936; border-color:#304153; }
+.workstation-chip:hover,.workstation-active { background:#223849; border-color:#3d8296; }
+.workstation-chip b { color:#e0e9f2; }
+.workstation-chip small { color:#94a7ba; }
+.inspector-note,.privacy-banner { background:#1b2b36; border-color:#2d4b5b; color:#9fc3d1; }
+.metric-grid>div { background:#202c39; border-color:#334355; color:#9db0c2; }
+.info-line { border-color:#2a3949; }
