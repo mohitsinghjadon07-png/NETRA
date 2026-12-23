@@ -5,10 +5,8 @@ import {
   ArrowRight,
   Eye,
   EyeOff,
-  Fingerprint,
   LockKeyhole,
   Mail,
-  ShieldCheck,
   UserRound,
 } from 'lucide-react';
 
@@ -76,42 +74,32 @@ export default function AuthScreen({
     return new URL(import.meta.env.BASE_URL, window.location.origin).toString();
   };
 
+  // LOGIN: Uses Supabase's built-in email/password authentication.
+  // No Edge Function is required.
   const handleLogin = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setNotice(null);
 
     if (!checkConfiguration()) return;
 
-    if (!username.trim() || !loginPassword) {
-      notify('error', 'Enter your username and password.');
+    const cleanEmail = username.trim().toLowerCase();
+
+    if (!cleanEmail || !loginPassword) {
+      notify('error', 'Enter your email address and password.');
       return;
     }
 
     setBusy(true);
 
     try {
-      const { data, error } = await supabase.functions.invoke('netra-auth', {
-        body: {
-          action: 'login',
-          username: username.trim(),
-          password: loginPassword,
-        },
+      const { error } = await supabase.auth.signInWithPassword({
+        email: cleanEmail,
+        password: loginPassword,
       });
 
-      if (error || !data?.access_token || !data?.refresh_token) {
-        throw new Error(
-          data?.error ||
-            error?.message ||
-            'Invalid credentials or login service unavailable.',
-        );
-      }
+      if (error) throw error;
 
-      const { error: sessionError } = await supabase.auth.setSession({
-        access_token: data.access_token,
-        refresh_token: data.refresh_token,
-      });
-
-      if (sessionError) throw sessionError;
+      // Supabase automatically stores the authenticated session.
     } catch (error) {
       notify(
         'error',
@@ -312,15 +300,17 @@ export default function AuthScreen({
       </div>
 
       <form className="auth-form" onSubmit={handleLogin}>
-        <label htmlFor="login-username">Username</label>
+        <label htmlFor="login-username">Email Address</label>
         <div className="auth-input-wrap">
-          <UserRound size={17} />
+          <Mail size={17} />
           <input
             id="login-username"
-            autoComplete="username"
+            type="email"
+            autoComplete="email"
             value={username}
             onChange={(event) => setUsername(event.target.value)}
-            placeholder="Enter your username"
+            placeholder="name@college.edu"
+            required
           />
         </div>
 
@@ -334,6 +324,7 @@ export default function AuthScreen({
             value={loginPassword}
             onChange={(event) => setLoginPassword(event.target.value)}
             placeholder="Enter your password"
+            required
           />
           <button
             type="button"
@@ -439,6 +430,7 @@ export default function AuthScreen({
               value={registerUsername}
               onChange={(event) => setRegisterUsername(event.target.value)}
               placeholder="Choose a username"
+              required
             />
           </div>
 
@@ -452,6 +444,7 @@ export default function AuthScreen({
               value={registerEmail}
               onChange={(event) => setRegisterEmail(event.target.value)}
               placeholder="name@college.edu"
+              required
             />
           </div>
 
@@ -465,6 +458,7 @@ export default function AuthScreen({
               value={registerPassword}
               onChange={(event) => setRegisterPassword(event.target.value)}
               placeholder="Minimum 8 characters"
+              required
             />
             <button
               type="button"
@@ -486,6 +480,7 @@ export default function AuthScreen({
               value={confirmPassword}
               onChange={(event) => setConfirmPassword(event.target.value)}
               placeholder="Enter password again"
+              required
             />
           </div>
 
@@ -550,6 +545,7 @@ export default function AuthScreen({
                   value={newPassword}
                   onChange={(event) => setNewPassword(event.target.value)}
                   placeholder="Minimum 8 characters"
+                  required
                 />
                 <button
                   type="button"
@@ -570,6 +566,7 @@ export default function AuthScreen({
                   value={confirmNewPassword}
                   onChange={(event) => setConfirmNewPassword(event.target.value)}
                   placeholder="Enter new password again"
+                  required
                 />
               </div>
 
@@ -589,6 +586,7 @@ export default function AuthScreen({
                   value={recoveryEmail}
                   onChange={(event) => setRecoveryEmail(event.target.value)}
                   placeholder="Enter registered email"
+                  required
                 />
               </div>
 
@@ -675,4 +673,3 @@ export default function AuthScreen({
     </main>
   );
 }
-
