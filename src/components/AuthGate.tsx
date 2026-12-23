@@ -1,3 +1,4 @@
+
 import { useEffect, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import { LogOut } from 'lucide-react';
@@ -11,6 +12,7 @@ export default function AuthGate() {
   const [loading, setLoading] = useState(true);
   const [recovery, setRecovery] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
+  const [signOutError, setSignOutError] = useState('');
 
   useEffect(() => {
     if (!supabaseConfigured) {
@@ -33,6 +35,7 @@ export default function AuthGate() {
 
       if (event === 'SIGNED_OUT') {
         setRecovery(false);
+        setSigningOut(false);
       }
     });
 
@@ -55,10 +58,29 @@ export default function AuthGate() {
   }, []);
 
   const handleSignOut = async () => {
+    if (signingOut) return;
+
     setSigningOut(true);
-    await supabase.auth.signOut();
-    setSession(null);
-    setSigningOut(false);
+    setSignOutError('');
+
+    try {
+      const { error } = await supabase.auth.signOut();
+
+      if (error) {
+        throw error;
+      }
+
+      setSession(null);
+      setRecovery(false);
+    } catch (error) {
+      setSignOutError(
+        error instanceof Error
+          ? error.message
+          : 'Unable to sign out. Please try again.',
+      );
+    } finally {
+      setSigningOut(false);
+    }
   };
 
   if (!supabaseConfigured) {
@@ -101,16 +123,61 @@ export default function AuthGate() {
     <div className="netra-authenticated">
       <App />
 
-      <button
-        className="netra-signout"
-        onClick={handleSignOut}
-        disabled={signingOut}
-        title="Sign out"
-        type="button"
+      <div
+        style={{
+          position: 'fixed',
+          top: '12px',
+          right: '18px',
+          zIndex: 10000,
+          display: 'flex',
+          flexDirection: 'column',
+          alignItems: 'flex-end',
+          gap: '6px',
+        }}
       >
-        <LogOut size={15} />
-        {signingOut ? 'Signing out...' : 'Sign out'}
-      </button>
+        <button
+          type="button"
+          onClick={handleSignOut}
+          disabled={signingOut}
+          title="Sign out of NETRA"
+          aria-label="Sign out of NETRA"
+          style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: '8px',
+            height: '36px',
+            padding: '0 13px',
+            border: '1px solid rgba(239, 100, 100, 0.4)',
+            borderRadius: '7px',
+            background: '#202b38',
+            color: '#ff8585',
+            fontSize: '11px',
+            fontWeight: 650,
+            cursor: signingOut ? 'wait' : 'pointer',
+            opacity: signingOut ? 0.65 : 1,
+          }}
+        >
+          <LogOut size={15} />
+          {signingOut ? 'Signing out...' : 'Logout'}
+        </button>
+
+        {signOutError && (
+          <span
+            role="alert"
+            style={{
+              maxWidth: '240px',
+              padding: '7px 10px',
+              borderRadius: '6px',
+              background: '#451f27',
+              color: '#ffb0b0',
+              fontSize: '11px',
+            }}
+          >
+            {signOutError}
+          </span>
+        )}
+      </div>
     </div>
   );
 }
