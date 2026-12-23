@@ -43,7 +43,6 @@ export default function AuthScreen({
   const [registerEmail, setRegisterEmail] = useState('');
   const [registerPassword, setRegisterPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
-  const [otp, setOtp] = useState('');
 
   const [recoveryEmail, setRecoveryEmail] = useState('');
   const [newPassword, setNewPassword] = useState('');
@@ -53,7 +52,7 @@ export default function AuthScreen({
   const [showRegisterPassword, setShowRegisterPassword] = useState(false);
   const [showResetPassword, setShowResetPassword] = useState(false);
 
-  const [otpPending, setOtpPending] = useState(false);
+  const [confirmationPending, setConfirmationPending] = useState(false);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<Notice>(null);
   const [recoveryMode, setRecoveryMode] = useState(false);
@@ -71,6 +70,10 @@ export default function AuthScreen({
       return false;
     }
     return true;
+  };
+
+  const getAuthRedirectUrl = () => {
+    return new URL(import.meta.env.BASE_URL, window.location.origin).toString();
   };
 
   const handleLogin = async (event: FormEvent<HTMLFormElement>) => {
@@ -158,6 +161,7 @@ export default function AuthScreen({
         email: cleanEmail,
         password: registerPassword,
         options: {
+          emailRedirectTo: getAuthRedirectUrl(),
           data: {
             username: cleanUsername,
             role: 'faculty',
@@ -172,8 +176,11 @@ export default function AuthScreen({
         return;
       }
 
-      setOtpPending(true);
-      notify('success', 'Verification code sent to your faculty email.');
+      setConfirmationPending(true);
+      notify(
+        'success',
+        `A confirmation link has been requested for ${cleanEmail}. Open the newest email and click Confirm Email.`,
+      );
     } catch (error) {
       notify(
         'error',
@@ -184,41 +191,15 @@ export default function AuthScreen({
     }
   };
 
-  const handleVerifyOtp = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    setNotice(null);
-
+  const handleResendConfirmation = async () => {
     if (!checkConfiguration()) return;
 
-    if (!/^\d{6}$/.test(otp.trim())) {
-      notify('error', 'Enter the 6-digit verification code.');
+    const cleanEmail = registerEmail.trim().toLowerCase();
+
+    if (!cleanEmail) {
+      notify('error', 'Enter your faculty email address.');
       return;
     }
-
-    setBusy(true);
-
-    try {
-      const { error } = await supabase.auth.verifyOtp({
-        email: registerEmail.trim().toLowerCase(),
-        token: otp.trim(),
-        type: 'signup',
-      });
-
-      if (error) throw error;
-
-      notify('success', 'Email verified. NETRA is ready.');
-    } catch (error) {
-      notify(
-        'error',
-        error instanceof Error ? error.message : 'Verification failed.',
-      );
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const handleResendOtp = async () => {
-    if (!checkConfiguration()) return;
 
     setBusy(true);
     setNotice(null);
@@ -226,16 +207,24 @@ export default function AuthScreen({
     try {
       const { error } = await supabase.auth.resend({
         type: 'signup',
-        email: registerEmail.trim().toLowerCase(),
+        email: cleanEmail,
+        options: {
+          emailRedirectTo: getAuthRedirectUrl(),
+        },
       });
 
       if (error) throw error;
 
-      notify('success', 'A new verification code has been sent.');
+      notify(
+        'success',
+        'A new confirmation email has been requested. Use only the newest link.',
+      );
     } catch (error) {
       notify(
         'error',
-        error instanceof Error ? error.message : 'Could not resend the code.',
+        error instanceof Error
+          ? error.message
+          : 'Could not resend the confirmation email.',
       );
     } finally {
       setBusy(false);
@@ -256,12 +245,9 @@ export default function AuthScreen({
     setBusy(true);
 
     try {
-      const redirectTo =
-        `${window.location.origin}${import.meta.env.BASE_URL}?recovery=1`;
-
       const { error } = await supabase.auth.resetPasswordForEmail(
         recoveryEmail.trim().toLowerCase(),
-        { redirectTo },
+        { redirectTo: getAuthRedirectUrl() },
       );
 
       if (error) throw error;
@@ -395,41 +381,53 @@ export default function AuthScreen({
     <div className="auth-card-face auth-register-face">
       <div className="auth-card-heading">
         <span className="auth-kicker">FACULTY REGISTRATION</span>
-        <h2>Create account</h2>
-        <p>Registration is restricted to approved faculty email addresses.</p>
+        <h2>{confirmationPending ? 'Check your email' : 'Create account'}</h2>
+        <p>
+          {confirmationPending
+            ? 'Confirm your email address to activate your NETRA account.'
+            : 'Registration is restricted to approved faculty email addresses.'}
+        </p>
       </div>
 
-      {otpPending ? (
-        <form className="auth-form" onSubmit={handleVerifyOtp}>
-          <label htmlFor="otp-code">Email verification code</label>
+      {confirmationPending ? (
+        <div className="auth-form">
           <div className="auth-input-wrap">
-            <Fingerprint size={17} />
+            <Mail size={17} />
             <input
-              id="otp-code"
-              inputMode="numeric"
-              maxLength={6}
-              value={otp}
-              onChange={(event) =>
-                setOtp(event.target.value.replace(/\D/g, '').slice(0, 6))
-              }
-              placeholder="Enter 6-digit code"
+              type="email"
+              value={registerEmail}
+              readOnly
+              aria-label="Registered email address"
             />
           </div>
 
-          <button className="auth-submit" type="submit" disabled={busy}>
-            {busy ? 'Verifying...' : 'Verify email'}
-            <ShieldCheck size={17} />
+          <p className="auth-confirmation-message">
+            We requested a confirmation email. Open the newest message in your
+            inbox and click the Confirm Email link. Check Spam or Junk if it
+            does not appear.
+          </p>
+
+          <button
+            className="auth-submit"
+            type="button"
+            onClick={handleResendConfirmation}
+            disabled={busy}
+          >
+            {busy ? 'Sending...' : 'Resend confirmation email'}
+            <Mail size={17} />
           </button>
 
           <button
             type="button"
             className="auth-secondary"
-            onClick={handleResendOtp}
-            disabled={busy}
+            onClick={() => {
+              setConfirmationPending(false);
+              setNotice(null);
+            }}
           >
-            Resend verification code
+            Back to registration
           </button>
-        </form>
+        </div>
       ) : (
         <form className="auth-form" onSubmit={handleSignup}>
           <label htmlFor="register-username">Username</label>
@@ -677,3 +675,4 @@ export default function AuthScreen({
     </main>
   );
 }
+
