@@ -1,6 +1,6 @@
+
 import { useState, type FormEvent } from 'react';
 import {
-  Activity,
   ArrowLeft,
   ArrowRight,
   Eye,
@@ -70,7 +70,6 @@ export default function AuthScreen({
       );
       return false;
     }
-
     return true;
   };
 
@@ -98,7 +97,9 @@ export default function AuthScreen({
 
       if (error || !data?.access_token || !data?.refresh_token) {
         throw new Error(
-          data?.error || error?.message || 'Invalid credentials or login service unavailable.',
+          data?.error ||
+            error?.message ||
+            'Invalid credentials or login service unavailable.',
         );
       }
 
@@ -111,9 +112,7 @@ export default function AuthScreen({
     } catch (error) {
       notify(
         'error',
-        error instanceof Error
-          ? error.message
-          : 'Sign-in failed. Please try again.',
+        error instanceof Error ? error.message : 'Sign-in failed.',
       );
     } finally {
       setBusy(false);
@@ -169,21 +168,16 @@ export default function AuthScreen({
       if (error) throw error;
 
       if (data.session) {
-        notify('success', 'Account created and verified. Opening NETRA...');
+        notify('success', 'Account created and verified.');
         return;
       }
 
       setOtpPending(true);
-      notify(
-        'success',
-        'Verification code sent. Check your faculty email and enter the code below.',
-      );
+      notify('success', 'Verification code sent to your faculty email.');
     } catch (error) {
       notify(
         'error',
-        error instanceof Error
-          ? error.message
-          : 'Registration failed. Check your details and try again.',
+        error instanceof Error ? error.message : 'Registration failed.',
       );
     } finally {
       setBusy(false);
@@ -212,7 +206,7 @@ export default function AuthScreen({
 
       if (error) throw error;
 
-      notify('success', 'Email verified. Opening NETRA...');
+      notify('success', 'Email verified. NETRA is ready.');
     } catch (error) {
       notify(
         'error',
@@ -262,7 +256,8 @@ export default function AuthScreen({
     setBusy(true);
 
     try {
-      const redirectTo = `${window.location.origin}${import.meta.env.BASE_URL}?recovery=1`;
+      const redirectTo =
+        `${window.location.origin}${import.meta.env.BASE_URL}?recovery=1`;
 
       const { error } = await supabase.auth.resetPasswordForEmail(
         recoveryEmail.trim().toLowerCase(),
@@ -521,7 +516,10 @@ export default function AuthScreen({
   if (recovery || recoveryMode) {
     return (
       <main className={`netra-auth ${theme === 'light' ? 'auth-light' : ''}`}>
-        <FlowField className="auth-flow-field" density={0.7} speed={0.6} />
+        <FlowField className="auth-flow-field" density={0.85} speed={0.7} />
+
+        <div className="auth-recovery-brand">NETRA</div>
+
         <div className="auth-top-controls">
           <SwitchButton
             theme={theme}
@@ -532,14 +530,9 @@ export default function AuthScreen({
         </div>
 
         <section className="auth-panel auth-recovery-panel">
-          <div className="auth-brand">
-            <div className="auth-logo"><ShieldCheck size={25} /></div>
-            <div><strong>NETRA</strong><span>NETWORK SECURITY CONSOLE</span></div>
-          </div>
-
           <div className="auth-card-heading">
-            <span className="auth-kicker">ACCOUNT RECOVERY</span>
-            <h2>{recovery ? 'Reset your password' : 'Forgot password?'}</h2>
+            <span className="auth-kicker">NETRA ACCOUNT</span>
+            <h2>{recovery ? 'Reset password' : 'Forgot password?'}</h2>
             <p>
               {recovery
                 ? 'Choose a new password for your faculty account.'
@@ -630,10 +623,13 @@ export default function AuthScreen({
 
   return (
     <main className={`netra-auth ${theme === 'light' ? 'auth-light' : ''}`}>
-      <FlowField className="auth-flow-field" density={0.8} speed={0.65} />
+      <FlowField className="auth-flow-field" density={1} speed={0.7} />
+
+      <div className="auth-netra-wordmark" aria-label="NETRA">
+        NETRA
+      </div>
 
       <div className="auth-top-controls">
-        <span className="auth-system-status"><i /> AUTHENTICATION SERVICE</span>
         <SwitchButton
           theme={theme}
           onThemeChange={setTheme}
@@ -643,40 +639,16 @@ export default function AuthScreen({
       </div>
 
       <div className="auth-layout">
-        <section className="auth-intro">
-          <div className="auth-brand">
-            <div className="auth-logo"><ShieldCheck size={25} /></div>
-            <div>
-              <strong>NETRA</strong>
-              <span>NETWORK SECURITY CONSOLE</span>
-            </div>
-          </div>
-
-          <div className="auth-intro-copy">
-            <span className="auth-kicker">NETWORK THREAT & ENDPOINT RESPONSE ARCHITECTURE</span>
-            <h1>Visibility.<br /><em>Control.</em><br />Response.</h1>
-            <p>
-              A centralized monitoring environment for authorized faculty
-              to observe laboratory endpoints and network activity.
-            </p>
-          </div>
-
-          <div className="auth-feature-list">
-            <div><Activity size={17} /><span>Endpoint monitoring</span></div>
-            <div><ShieldCheck size={17} /><span>Threat visibility</span></div>
-            <div><Fingerprint size={17} /><span>Faculty-only access</span></div>
-          </div>
-
-          <div className="auth-footer-note">
-            <span>NETRA SECURITY SYSTEM</span>
-            <span>AUTHORIZED ACCESS ONLY</span>
-          </div>
+        <section className="auth-intro" aria-label="NETRA">
+          <div className="auth-intro-word">NETRA</div>
         </section>
 
         <section className="auth-panel">
           <div className="auth-panel-top">
-            <span>FACULTY ACCESS PORTAL</span>
-            <span className="auth-encrypted"><LockKeyhole size={12} /> SECURE SESSION</span>
+            <span>FACULTY ACCESS</span>
+            <span className="auth-encrypted">
+              <LockKeyhole size={12} /> SECURE SESSION
+            </span>
           </div>
 
           <CardFlip
@@ -697,8 +669,8 @@ export default function AuthScreen({
           )}
 
           <div className="auth-panel-bottom">
-            <span>Protected by Supabase Authentication</span>
-            <span>NETRA · FACULTY</span>
+            <span>SUPABASE AUTHENTICATION</span>
+            <span>NETRA</span>
           </div>
         </section>
       </div>
