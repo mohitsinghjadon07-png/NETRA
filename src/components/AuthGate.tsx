@@ -1,7 +1,6 @@
 
 import { useEffect, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
-import { LogOut } from 'lucide-react';
 
 import App from '../App';
 import AuthScreen from './AuthScreen';
@@ -42,12 +41,7 @@ export default function AuthGate() {
     supabase.auth.getSession().then(({ data, error }) => {
       if (!active) return;
 
-      if (error) {
-        setSession(null);
-      } else {
-        setSession(data.session);
-      }
-
+      setSession(error ? null : data.session);
       setLoading(false);
     });
 
@@ -66,9 +60,7 @@ export default function AuthGate() {
     try {
       const { error } = await supabase.auth.signOut();
 
-      if (error) {
-        throw error;
-      }
+      if (error) throw error;
 
       setSession(null);
       setRecovery(false);
@@ -89,8 +81,8 @@ export default function AuthGate() {
         <section className="auth-panel">
           <h1>NETRA configuration required</h1>
           <p>
-            Add your Supabase URL and publishable/anon key as
-            VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY.
+            Configure VITE_SUPABASE_URL and
+            VITE_SUPABASE_ANON_KEY.
           </p>
         </section>
       </main>
@@ -119,65 +111,23 @@ export default function AuthGate() {
     return <AuthScreen />;
   }
 
+  const accountName =
+    String(
+      session.user.user_metadata?.username ??
+      session.user.user_metadata?.full_name ??
+      session.user.user_metadata?.name ??
+      '',
+    ) || (session.user.email ?? '').split('@')[0];
+
   return (
     <div className="netra-authenticated">
-      <App />
-
-      <div
-        style={{
-          position: 'fixed',
-          top: '12px',
-          right: '18px',
-          zIndex: 10000,
-          display: 'flex',
-          flexDirection: 'column',
-          alignItems: 'flex-end',
-          gap: '6px',
-        }}
-      >
-        <button
-          type="button"
-          onClick={handleSignOut}
-          disabled={signingOut}
-          title="Sign out of NETRA"
-          aria-label="Sign out of NETRA"
-          style={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            gap: '8px',
-            height: '36px',
-            padding: '0 13px',
-            border: '1px solid rgba(239, 100, 100, 0.4)',
-            borderRadius: '7px',
-            background: '#202b38',
-            color: '#ff8585',
-            fontSize: '11px',
-            fontWeight: 650,
-            cursor: signingOut ? 'wait' : 'pointer',
-            opacity: signingOut ? 0.65 : 1,
-          }}
-        >
-          <LogOut size={15} />
-          {signingOut ? 'Signing out...' : 'Logout'}
-        </button>
-
-        {signOutError && (
-          <span
-            role="alert"
-            style={{
-              maxWidth: '240px',
-              padding: '7px 10px',
-              borderRadius: '6px',
-              background: '#451f27',
-              color: '#ffb0b0',
-              fontSize: '11px',
-            }}
-          >
-            {signOutError}
-          </span>
-        )}
-      </div>
+      <App
+        onLogout={handleSignOut}
+        signingOut={signingOut}
+        signOutError={signOutError}
+        accountEmail={session.user.email ?? ''}
+        accountName={accountName}
+      />
     </div>
   );
 }
