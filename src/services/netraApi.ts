@@ -32,6 +32,10 @@ interface ApiDevice {
   cpu_usage: number | null;
   ram_usage: number | null;
   ram_total_gb: number | null;
+  disk_usage: number | null;
+  disk_total_gb: number | null;
+  disk_free_gb: number | null;
+  uptime_seconds: number | null;
   agent_version: string | null;
   is_active: boolean;
   status: 'online' | 'offline' | 'never_connected';
@@ -188,6 +192,8 @@ function mapDevice(device: ApiDevice): Workstation {
     user: '—',
     cpu: device.cpu_usage,
     memory: device.ram_usage,
+    disk: device.disk_usage,
+    uptimeSeconds: device.uptime_seconds,
     usage: null,
     lastSeen,
   };
