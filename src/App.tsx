@@ -39,6 +39,7 @@ import {
 } from 'lucide-react';
 
 import { LabScene } from './components/LabScene';
+import DeviceTelemetry from './components/DeviceTelemetry';
 
 import {
   alerts,
@@ -246,9 +247,6 @@ function DeviceInspector({
     );
   }
 
-  const cpu = station.cpu;
-  const memory = station.memory;
-
   return (
     <div className="inspector-content">
       <div className="inspector-top">
@@ -285,25 +283,12 @@ function DeviceInspector({
 
       <div className="inspector-section-title">SYSTEM OVERVIEW</div>
 
-      <div className="metric-grid">
-        <div>
-          <Cpu size={15} />
-          <span>CPU</span>
-          <b>{cpu == null ? '—' : `${cpu}%`}</b>
-          <div className="meter">
-            <i style={{ width: `${cpu ?? 0}%` }} />
-          </div>
-        </div>
-
-        <div>
-          <Activity size={15} />
-          <span>Memory</span>
-          <b>{memory == null ? '—' : `${memory}%`}</b>
-          <div className="meter">
-            <i style={{ width: `${memory ?? 0}%` }} />
-          </div>
-        </div>
-      </div>
+      <DeviceTelemetry
+        cpu={station.cpu}
+        memory={station.memory}
+        disk={station.disk}
+        uptimeSeconds={station.uptimeSeconds}
+      />
 
       <div className="inspector-section-title">DEVICE INFORMATION</div>
 
@@ -331,7 +316,7 @@ function DeviceInspector({
         <ShieldCheck size={15} />
         <span>
           {liveData
-            ? 'Device inventory and heartbeat status are from the NETRA API. CPU, memory and network metrics appear only when reported by an agent.'
+            ? 'Device inventory and heartbeat status are from the NETRA API. CPU, memory, disk and uptime metrics appear only when reported by an agent.'
             : 'Demonstration data is displayed. Live endpoint information is not currently available.'}
         </span>
       </div>
