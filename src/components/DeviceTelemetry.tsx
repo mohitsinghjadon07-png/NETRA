@@ -1,5 +1,6 @@
 
-import React from "react";
+import React from 'react';
+import './device-telemetry.css';
 
 interface DeviceTelemetryProps {
   cpu: number | null | undefined;
@@ -10,7 +11,7 @@ interface DeviceTelemetryProps {
 
 function formatPercentage(value: number | null | undefined): string {
   if (value === null || value === undefined || !Number.isFinite(value)) {
-    return "—";
+    return '—';
   }
 
   return `${value.toFixed(1)}%`;
@@ -23,7 +24,7 @@ function formatUptime(seconds: number | null | undefined): string {
     !Number.isFinite(seconds) ||
     seconds < 0
   ) {
-    return "—";
+    return '—';
   }
 
   const days = Math.floor(seconds / 86400);
@@ -64,6 +65,7 @@ export default function DeviceTelemetry({
           <h3>Endpoint Telemetry</h3>
           <p>Latest metrics reported by the NETRA agent</p>
         </div>
+
         <span className="device-telemetry__indicator">
           DEVICE METRICS
         </span>
