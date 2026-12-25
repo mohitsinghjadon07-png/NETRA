@@ -25,6 +25,8 @@ export interface Workstation {
   user: string;
   cpu: number | null;
   memory: number | null;
+  disk?: number | null;
+  uptimeSeconds?: number | null;
   usage: number | null;
   lastSeen: string;
 }
