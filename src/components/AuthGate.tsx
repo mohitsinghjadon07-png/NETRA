@@ -122,11 +122,12 @@ export default function AuthGate() {
   return (
     <div className="netra-authenticated">
       <App
-        onLogout={handleSignOut}
-        signingOut={signingOut}
-        signOutError={signOutError}
-        accountEmail={session.user.email ?? ''}
-        accountName={accountName}
+          onLogout={handleSignOut}
+          signingOut={signingOut}
+          signOutError={signOutError}
+          accountEmail={session.user.email ?? ''}
+          accountName={accountName}
+          accessToken={session.access_token}
       />
     </div>
   );
