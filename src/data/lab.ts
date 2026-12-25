@@ -1,3 +1,4 @@
+
 export type PcStatus =
   | 'Online'
   | 'Offline'
@@ -22,9 +23,9 @@ export interface Workstation {
   os: string;
   status: PcStatus;
   user: string;
-  cpu: number;
-  memory: number;
-  usage: number;
+  cpu: number | null;
+  memory: number | null;
+  usage: number | null;
   lastSeen: string;
 }
 
@@ -35,13 +36,8 @@ const labIds: LabId[] = [
   'Lab-4',
 ];
 
-// Two rows positioned on the left and right sides.
 const rowX = [-4.15, 4.15];
-
-// Six shared tables arranged from front to back.
 const deskZ = [8, 4.8, 1.6, -1.6, -4.8, -8];
-
-// Three PCs side by side on each shared table.
 const seatOffset = [-1.15, 0, 1.15];
 
 const offline = new Set([
@@ -55,16 +51,10 @@ const risk = new Set([
 export const workstations: Workstation[] = labIds.flatMap(
   (labId, labIndex) =>
     Array.from({ length: 36 }, (_, index) => {
-      // Each lab has 2 rows of 18 PCs.
       const row = Math.floor(index / 18) + 1;
-
-      // Position within the current row.
       const withinRow = index % 18;
-
-      // Three PCs per shared table.
       const desk = Math.floor(withinRow / 3) + 1;
       const seat = (withinRow % 3) + 1;
-
       const globalNumber = labIndex * 36 + index + 1;
 
       const status: PcStatus = offline.has(globalNumber)
@@ -73,15 +63,12 @@ export const workstations: Workstation[] = labIds.flatMap(
           ? 'At risk'
           : 'Online';
 
-      // Local coordinates inside each laboratory.
       const x = rowX[row - 1] + seatOffset[seat - 1];
       const z = deskZ[desk - 1];
-
       const pcNumber = index + 1;
 
       return {
         id: `${labId.toUpperCase()}-PC-${String(pcNumber).padStart(2, '0')}`,
-
         name: `${labId} · Row ${row} · Desk ${String(desk).padStart(2, '0')}`,
 
         labId,
