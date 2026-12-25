@@ -74,21 +74,49 @@ async function request<T>(
     throw new Error('NETRA API URL is not configured.');
   }
 
-  const response = await fetch(`${API_BASE_URL}${path}`, {
-    headers: {
-      Accept: 'application/json',
-      Authorization: `Bearer ${accessToken}`,
-    },
-  });
+  if (!accessToken) {
+    throw new Error('Your login session is missing. Please sign in again.');
+  }
 
-  if (!response.ok) {
-    const body = await response.text();
+  let response: Response;
+
+  try {
+    response = await fetch(`${API_BASE_URL}${path}`, {
+      method: 'GET',
+      headers: {
+        Accept: 'application/json',
+        Authorization: `Bearer ${accessToken}`,
+      },
+    });
+  } catch {
     throw new Error(
-      `NETRA API error (${response.status}): ${body || response.statusText}`,
+      'Unable to reach the NETRA API. Check the backend service and network connection.',
     );
   }
 
-  return response.json() as Promise<T>;
+  if (response.status === 401) {
+    throw new Error(
+      'Authentication failed. Your session may have expired. Please sign in again.',
+    );
+  }
+
+  if (response.status === 403) {
+    throw new Error(
+      'Access denied. Your account does not have the required faculty or administrator permissions.',
+    );
+  }
+
+  if (!response.ok) {
+    throw new Error(
+      `NETRA API request failed (${response.status}).`,
+    );
+  }
+
+  try {
+    return await response.json() as T;
+  } catch {
+    throw new Error('NETRA API returned an invalid response.');
+  }
 }
 
 function toLabId(name: string): LabId {
@@ -117,8 +145,10 @@ function mapDevice(device: ApiDevice): Workstation {
 
   const pcNumber = Number(match[1]);
 
-  if (pcNumber < 1 || pcNumber > 36) {
-    throw new Error(`PC number outside room layout: ${device.device_code}`);
+  if (!Number.isInteger(pcNumber) || pcNumber < 1 || pcNumber > 36) {
+    throw new Error(
+      `PC number outside room layout: ${device.device_code}`,
+    );
   }
 
   const row = Math.floor((pcNumber - 1) / 18) + 1;
@@ -156,9 +186,9 @@ function mapDevice(device: ApiDevice): Workstation {
       .join(' ') || 'Not reported',
     status,
     user: '—',
-    cpu: device.cpu_usage ?? 0,
-    memory: device.ram_usage ?? 0,
-    usage: 0,
+    cpu: device.cpu_usage,
+    memory: device.ram_usage,
+    usage: null,
     lastSeen,
   };
 }
