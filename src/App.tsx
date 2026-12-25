@@ -67,6 +67,7 @@ type AppProps = {
   signOutError: string;
   accountEmail: string;
   accountName: string;
+  accessToken: string;
 };
 
 const labs: LabId[] = ['Lab-1', 'Lab-2', 'Lab-3', 'Lab-4'];
@@ -970,6 +971,7 @@ export default function App({
   signOutError,
   accountEmail,
   accountName,
+  accessToken,
 }: AppProps) {
   const [page, setPage] = useState<Page>('Overview');
   const [selected, setSelected] = useState<Workstation | null>(null);
