@@ -1,5 +1,9 @@
-
-export type PcStatus = 'Online' | 'Offline' | 'At risk';
+export type PcStatus =
+  | 'Online'
+  | 'Offline'
+  | 'At risk'
+  | 'Never connected'
+  | 'Inactive';
 
 export type LabId = 'Lab-1' | 'Lab-2' | 'Lab-3' | 'Lab-4';
 
