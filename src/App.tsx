@@ -51,6 +51,11 @@ import {
 
 import { exportCsv } from './lib';
 
+import {
+  fetchNetraDashboard,
+  type NetraDashboardData,
+} from './services/netraApi';
+
 type Page =
   | 'Overview'
   | '3D Laboratory'
@@ -113,11 +118,7 @@ function PageHeading({
   );
 }
 
-function StatusPill({
-  status,
-}: {
-  status: Workstation['status'];
-}) {
+function StatusPill({ status }: { status: Workstation['status'] }) {
   return (
     <span className={`status-pill status-${status.toLowerCase().replace(' ', '-')}`}>
       <i />
@@ -126,11 +127,7 @@ function StatusPill({
   );
 }
 
-function SeverityPill({
-  severity,
-}: {
-  severity: LabAlert['severity'];
-}) {
+function SeverityPill({ severity }: { severity: LabAlert['severity'] }) {
   return (
     <span className={`severity-pill severity-${severity.toLowerCase()}`}>
       {severity}
@@ -168,6 +165,7 @@ function StatCard({
 function MiniTraffic() {
   const max = Math.max(
     ...traffic.map((point) => point.inbound + point.outbound),
+    1,
   );
 
   return (
@@ -186,18 +184,24 @@ function MiniTraffic() {
         ))}
 
         <polyline
-          points={traffic.map((point, i) =>
-            `${i * (760 / (traffic.length - 1))},${138 - (point.inbound / max) * 108}`,
-          ).join(' ')}
+          points={traffic
+            .map(
+              (point, i) =>
+                `${i * (760 / Math.max(traffic.length - 1, 1))},${138 - (point.inbound / max) * 108}`,
+            )
+            .join(' ')}
           fill="none"
           stroke="#3274df"
           strokeWidth="2.5"
         />
 
         <polyline
-          points={traffic.map((point, i) =>
-            `${i * (760 / (traffic.length - 1))},${138 - (point.outbound / max) * 108}`,
-          ).join(' ')}
+          points={traffic
+            .map(
+              (point, i) =>
+                `${i * (760 / Math.max(traffic.length - 1, 1))},${138 - (point.outbound / max) * 108}`,
+            )
+            .join(' ')}
           fill="none"
           stroke="#16a6a0"
           strokeWidth="2.5"
@@ -221,10 +225,12 @@ function DeviceInspector({
   station,
   onClose,
   onFocus,
+  liveData,
 }: {
   station: Workstation | null;
   onClose: () => void;
   onFocus: () => void;
+  liveData: boolean;
 }) {
   if (!station) {
     return (
@@ -239,6 +245,9 @@ function DeviceInspector({
       </div>
     );
   }
+
+  const cpu = station.cpu;
+  const memory = station.memory;
 
   return (
     <div className="inspector-content">
@@ -264,7 +273,7 @@ function DeviceInspector({
         <StatusPill status={station.status} />
         <span className="last-seen">
           <Clock3 size={13} />
-          {station.lastSeen}
+          {station.lastSeen || 'No heartbeat received'}
         </span>
       </div>
 
@@ -280,18 +289,18 @@ function DeviceInspector({
         <div>
           <Cpu size={15} />
           <span>CPU</span>
-          <b>{station.cpu}%</b>
+          <b>{cpu == null ? '—' : `${cpu}%`}</b>
           <div className="meter">
-            <i style={{ width: `${station.cpu}%` }} />
+            <i style={{ width: `${cpu ?? 0}%` }} />
           </div>
         </div>
 
         <div>
           <Activity size={15} />
           <span>Memory</span>
-          <b>{station.memory}%</b>
+          <b>{memory == null ? '—' : `${memory}%`}</b>
           <div className="meter">
-            <i style={{ width: `${station.memory}%` }} />
+            <i style={{ width: `${memory ?? 0}%` }} />
           </div>
         </div>
       </div>
@@ -303,11 +312,14 @@ function DeviceInspector({
         ['Row', station.row],
         ['Desk', station.desk],
         ['PC position', station.seat],
-        ['IP address', station.ip],
-        ['MAC address', station.mac],
-        ['Operating system', station.os],
-        ['Signed-in user', station.user],
-        ['Network usage', `${station.usage} Mbps`],
+        ['IP address', station.ip || 'Not reported'],
+        ['MAC address', station.mac || 'Not reported'],
+        ['Operating system', station.os || 'Not reported'],
+        ['Signed-in user', station.user || 'Not reported'],
+        [
+          'Network usage',
+          station.usage == null ? 'Not reported' : `${station.usage} Mbps`,
+        ],
       ].map(([label, value]) => (
         <div className="info-line" key={label}>
           <span>{label}</span>
@@ -318,8 +330,9 @@ function DeviceInspector({
       <div className="inspector-note">
         <ShieldCheck size={15} />
         <span>
-          Demonstration data. Live endpoint information requires
-          the authorized NETRA backend.
+          {liveData
+            ? 'Device inventory and heartbeat status are from the NETRA API. CPU, memory and network metrics appear only when reported by an agent.'
+            : 'Demonstration data is displayed. Live endpoint information is not currently available.'}
         </span>
       </div>
     </div>
@@ -333,6 +346,8 @@ function LabExperience({
   focusCounter,
   setFocusCounter,
   showLabels,
+  stations,
+  liveData,
 }: {
   selected: Workstation | null;
   setSelected: (station: Workstation | null) => void;
@@ -340,6 +355,8 @@ function LabExperience({
   focusCounter: number;
   setFocusCounter: (value: number) => void;
   showLabels: boolean;
+  stations: Workstation[];
+  liveData: boolean;
 }) {
   const [activeLab, setActiveLab] = useState<LabId>('Lab-2');
   const [filter, setFilter] = useState('All systems');
@@ -350,15 +367,16 @@ function LabExperience({
   }, [selected]);
 
   const labStations = useMemo(
-    () => workstations.filter((station) => station.labId === activeLab),
-    [activeLab],
+    () => stations.filter((station) => station.labId === activeLab),
+    [activeLab, stations],
   );
 
-  const visible = labStations.filter((station) =>
-    (filter === 'All systems' || station.status === filter) &&
-    `${station.id} ${station.name} ${station.ip}`
-      .toLowerCase()
-      .includes(findQuery.toLowerCase()),
+  const visible = labStations.filter(
+    (station) =>
+      (filter === 'All systems' || station.status === filter) &&
+      `${station.id} ${station.name} ${station.ip}`
+        .toLowerCase()
+        .includes(findQuery.toLowerCase()),
   );
 
   const changeLab = (lab: LabId) => {
@@ -374,7 +392,7 @@ function LabExperience({
       <PageHeading
         title={selectedPage === 'Overview' ? 'Laboratory overview' : '3D laboratory'}
         eyebrow="CAMPUS LABORATORY / DIGITAL TWIN"
-        description="Four laboratories · 36 computers per lab · 144 modeled endpoints."
+        description="Four laboratory room models. Endpoint status is supplied by the NETRA API when connected."
         action={
           <button
             className="btn btn-primary"
@@ -390,17 +408,21 @@ function LabExperience({
       />
 
       <div className="lab-selector">
-        {labs.map((lab) => (
-          <button
-            key={lab}
-            className={`lab-selector-button ${activeLab === lab ? 'active' : ''}`}
-            onClick={() => changeLab(lab)}
-          >
-            <Monitor size={15} />
-            <span>{lab}</span>
-            <small>36 PCs</small>
-          </button>
-        ))}
+        {labs.map((lab) => {
+          const count = stations.filter((station) => station.labId === lab).length;
+
+          return (
+            <button
+              key={lab}
+              className={`lab-selector-button ${activeLab === lab ? 'active' : ''}`}
+              onClick={() => changeLab(lab)}
+            >
+              <Monitor size={15} />
+              <span>{lab}</span>
+              <small>{count} PCs</small>
+            </button>
+          );
+        })}
       </div>
 
       <div className="stats-row">
@@ -416,7 +438,7 @@ function LabExperience({
           icon={Wifi}
           label="Online systems"
           value={labStations.filter((s) => s.status === 'Online').length}
-          hint="Demonstration status"
+          hint={liveData ? 'Backend heartbeat status' : 'Simulated status'}
           tone="green"
         />
 
@@ -424,7 +446,7 @@ function LabExperience({
           icon={AlertTriangle}
           label="Needs attention"
           value={labStations.filter((s) => s.status === 'At risk').length}
-          hint="Simulated signals"
+          hint="At-risk classification"
           tone="amber"
         />
 
@@ -432,7 +454,7 @@ function LabExperience({
           icon={ShieldAlert}
           label="Open alerts"
           value={alerts.filter((a) => a.state !== 'Resolved').length}
-          hint="All laboratories"
+          hint="Illustrative alert records"
           tone="red"
         />
       </div>
@@ -455,7 +477,7 @@ function LabExperience({
           </div>
 
           <LabScene
-            stations={workstations}
+            stations={stations}
             activeLab={activeLab}
             selectedId={selected?.labId === activeLab ? selected.id : null}
             onSelect={(station) => {
@@ -495,6 +517,7 @@ function LabExperience({
             station={selected?.labId === activeLab ? selected : null}
             onClose={() => setSelected(null)}
             onFocus={() => setFocusCounter(focusCounter + 1)}
+            liveData={liveData}
           />
         </aside>
       </div>
@@ -520,14 +543,13 @@ function LabExperience({
               />
             </label>
 
-            <select
-              value={filter}
-              onChange={(e) => setFilter(e.target.value)}
-            >
+            <select value={filter} onChange={(e) => setFilter(e.target.value)}>
               <option>All systems</option>
               <option>Online</option>
               <option>At risk</option>
               <option>Offline</option>
+              <option>Never connected</option>
+              <option>Inactive</option>
             </select>
           </div>
         </div>
@@ -554,9 +576,7 @@ function LabExperience({
         </div>
 
         {visible.length === 0 && (
-          <div className="no-results">
-            No systems match this filter.
-          </div>
+          <div className="no-results">No systems match this filter.</div>
         )}
       </section>
 
@@ -580,17 +600,20 @@ function LabExperience({
 
 function DevicesPage({
   onSelect,
+  stations,
 }: {
   onSelect: (station: Workstation) => void;
+  stations: Workstation[];
 }) {
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState('All');
 
-  const rows = workstations.filter((station) =>
-    (filter === 'All' || station.status === filter) &&
-    `${station.id} ${station.labId} ${station.ip} ${station.mac} ${station.user}`
-      .toLowerCase()
-      .includes(query.toLowerCase()),
+  const rows = stations.filter(
+    (station) =>
+      (filter === 'All' || station.status === filter) &&
+      `${station.id} ${station.labId} ${station.ip} ${station.mac} ${station.user}`
+        .toLowerCase()
+        .includes(query.toLowerCase()),
   );
 
   return (
@@ -621,14 +644,13 @@ function DevicesPage({
             />
           </label>
 
-          <select
-            value={filter}
-            onChange={(e) => setFilter(e.target.value)}
-          >
+          <select value={filter} onChange={(e) => setFilter(e.target.value)}>
             <option>All</option>
             <option>Online</option>
             <option>At risk</option>
             <option>Offline</option>
+            <option>Never connected</option>
+            <option>Inactive</option>
           </select>
         </div>
 
@@ -654,10 +676,10 @@ function DevicesPage({
                   </td>
                   <td>{device.labId}</td>
                   <td>{device.row} / {device.desk}</td>
-                  <td className="mono">{device.ip}</td>
+                  <td className="mono">{device.ip || '—'}</td>
                   <td><StatusPill status={device.status} /></td>
-                  <td>{device.cpu}%</td>
-                  <td>{device.memory}%</td>
+                  <td>{device.cpu == null ? '—' : `${device.cpu}%`}</td>
+                  <td>{device.memory == null ? '—' : `${device.memory}%`}</td>
                 </tr>
               ))}
             </tbody>
@@ -665,7 +687,7 @@ function DevicesPage({
         </div>
 
         <div className="table-foot">
-          Showing {rows.length} of {workstations.length} modeled endpoints.
+          Showing {rows.length} of {stations.length} registered inventory records.
         </div>
       </section>
     </>
@@ -684,17 +706,14 @@ function AlertsPage() {
       <PageHeading
         title="Security alerts"
         eyebrow="THREAT & EVENT REVIEW"
-        description="Illustrative detections for the laboratory."
+        description="Illustrative detections. Live alert ingestion is not connected."
       />
 
       <section className="card table-card">
         <div className="table-toolbar">
           <span className="table-count">{rows.length} alert records</span>
 
-          <select
-            value={filter}
-            onChange={(e) => setFilter(e.target.value)}
-          >
+          <select value={filter} onChange={(e) => setFilter(e.target.value)}>
             <option>All</option>
             <option>New</option>
             <option>Investigating</option>
@@ -734,20 +753,20 @@ function AlertsPage() {
   );
 }
 
-function NetworkPage() {
+function NetworkPage({ stations }: { stations: Workstation[] }) {
   return (
     <>
       <PageHeading
         title="Network activity"
         eyebrow="NETWORK TELEMETRY"
-        description="Illustrative network traffic across the laboratory."
+        description="Illustrative network traffic. Live network telemetry is not connected."
       />
 
       <div className="stats-row">
         <StatCard icon={ArrowDownRight} label="Inbound" value="42.8 Mbps" hint="Latest sample" tone="blue" />
         <StatCard icon={ArrowUpRight} label="Outbound" value="18.6 Mbps" hint="Latest sample" tone="green" />
-        <StatCard icon={Network} label="Modeled endpoints" value={workstations.length} hint="Four laboratories" tone="blue" />
-        <StatCard icon={Shield} label="API connection" value="Not connected" hint="Demo mode" tone="amber" />
+        <StatCard icon={Network} label="Registered endpoints" value={stations.length} hint="Inventory records" tone="blue" />
+        <StatCard icon={Shield} label="Traffic telemetry" value="Demo data" hint="Not connected" tone="amber" />
       </div>
 
       <section className="card chart-card">
@@ -781,6 +800,9 @@ function SettingsPage({
   signOutError,
   accountName,
   accountEmail,
+  connectionStatus,
+  apiUrl,
+  stations,
 }: {
   showLabels: boolean;
   setShowLabels: (value: boolean) => void;
@@ -791,7 +813,17 @@ function SettingsPage({
   signOutError: string;
   accountName: string;
   accountEmail: string;
+  connectionStatus: 'connecting' | 'live' | 'demo';
+  apiUrl: string;
+  stations: Workstation[];
 }) {
+  const connectionLabel =
+    connectionStatus === 'live'
+      ? 'Connected · API data loaded'
+      : connectionStatus === 'connecting'
+        ? 'Connecting to NETRA API'
+        : 'Not connected · demonstration data active';
+
   return (
     <>
       <PageHeading
@@ -891,20 +923,28 @@ function SettingsPage({
             <span className="integration-dot" />
             <div>
               <b>NETRA API</b>
-              <span>Not connected · demonstration data active</span>
+              <span>{connectionLabel}</span>
             </div>
-            <span className="small-demo-tag">OFFLINE</span>
+            <span className="small-demo-tag">
+              {connectionStatus === 'live'
+                ? 'LIVE'
+                : connectionStatus === 'connecting'
+                  ? 'WAIT'
+                  : 'OFFLINE'}
+            </span>
           </div>
 
           <p className="settings-note">
-            Live monitoring is not active yet. Connect the FastAPI
-            service, device enrollment and telemetry pipeline before
-            using this dashboard for real endpoint monitoring.
+            {connectionStatus === 'live'
+              ? 'The dashboard successfully loaded device and laboratory inventory from the authenticated backend. This does not mean all endpoints are online.'
+              : connectionStatus === 'connecting'
+                ? 'The dashboard is requesting authenticated inventory data from the NETRA API.'
+                : 'The API could not be reached or returned an error. The dashboard is displaying demonstration inventory.'}
           </p>
 
           <div className="settings-readonly">
             <span>API configuration</span>
-            <code>VITE_API_BASE_URL — not configured</code>
+            <code>{apiUrl || 'VITE_API_BASE_URL — not configured'}</code>
           </div>
         </section>
 
@@ -922,9 +962,9 @@ function SettingsPage({
           <div className="setting-row">
             <div>
               <b>Endpoint telemetry</b>
-              <span>Inactive until backend and authorized agents are deployed.</span>
+              <span>Requires authorized agents and supported telemetry endpoints.</span>
             </div>
-            <span className="small-demo-tag">INACTIVE</span>
+            <span className="small-demo-tag">LIMITED</span>
           </div>
 
           <p className="settings-note">
@@ -947,17 +987,17 @@ function SettingsPage({
           <div className="setting-row">
             <div>
               <b>Workstations per lab</b>
-              <span>2 rows × 6 tables × 3 PCs</span>
+              <span>Room model capacity</span>
             </div>
             <strong className="setting-value">36</strong>
           </div>
 
           <div className="setting-row">
             <div>
-              <b>Total modeled endpoints</b>
-              <span>Across all four laboratories</span>
+              <b>Registered inventory records</b>
+              <span>Database inventory, not live agents</span>
             </div>
-            <strong className="setting-value">144</strong>
+            <strong className="setting-value">{stations.length}</strong>
           </div>
         </section>
       </div>
@@ -981,6 +1021,10 @@ export default function App({
   const [noticeOpen, setNoticeOpen] = useState(false);
   const [showLabels, setShowLabels] = useState(true);
 
+  const [dashboard, setDashboard] = useState<NetraDashboardData | null>(null);
+  const [apiLoading, setApiLoading] = useState(true);
+  const [apiError, setApiError] = useState('');
+
   const [theme, setTheme] = useState<Theme>(() => {
     try {
       return localStorage.getItem('netra-theme') === 'light'
@@ -1000,6 +1044,48 @@ export default function App({
       // Browser storage may be unavailable.
     }
   }, [theme]);
+
+  useEffect(() => {
+    let active = true;
+
+    setApiLoading(true);
+    setApiError('');
+
+    fetchNetraDashboard(accessToken)
+      .then((data) => {
+        if (!active) return;
+
+        setDashboard(data);
+        setSelected(null);
+      })
+      .catch((error: unknown) => {
+        if (!active) return;
+
+        setDashboard(null);
+        setApiError(
+          error instanceof Error
+            ? error.message
+            : 'Unable to connect to NETRA API.',
+        );
+      })
+      .finally(() => {
+        if (active) setApiLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [accessToken]);
+
+  const stations = dashboard?.devices ?? workstations;
+  const liveData = dashboard !== null;
+  const connectionStatus = apiLoading
+    ? 'connecting'
+    : liveData
+      ? 'live'
+      : 'demo';
+
+  const apiUrl = import.meta.env.VITE_API_BASE_URL || '';
 
   const navigate = useCallback((next: Page) => {
     setPage(next);
@@ -1027,9 +1113,16 @@ export default function App({
     [],
   );
 
-  const onlineCount = workstations.filter(
+  const onlineCount = stations.filter(
     (station) => station.status === 'Online',
   ).length;
+
+  const statusLabel =
+    connectionStatus === 'live'
+      ? 'LIVE API'
+      : connectionStatus === 'connecting'
+        ? 'CONNECTING'
+        : 'DEMO MODE';
 
   return (
     <div className="app-shell">
@@ -1120,9 +1213,9 @@ export default function App({
               />
             </label>
 
-            <span className="api-pill">
+            <span className={`api-pill ${liveData ? 'api-live' : ''}`}>
               <i />
-              DEMO MODE
+              {statusLabel}
             </span>
 
             <button
@@ -1175,6 +1268,30 @@ export default function App({
         </header>
 
         <div className="page-content" key={page}>
+          {apiLoading && !dashboard && (
+            <div className="privacy-banner">
+              <Activity size={18} />
+              <div>
+                <b>Connecting to NETRA API</b>
+                <p>Loading authenticated laboratory and device inventory.</p>
+              </div>
+            </div>
+          )}
+
+          {apiError && (
+            <div className="privacy-banner">
+              <AlertTriangle size={18} />
+              <div>
+                <b>Backend connection unavailable</b>
+                <p>{apiError}</p>
+                <p>
+                  Demonstration inventory is being displayed. Live monitoring
+                  is not confirmed.
+                </p>
+              </div>
+            </div>
+          )}
+
           {(page === 'Overview' || page === '3D Laboratory') && (
             <LabExperience
               selected={selected}
@@ -1183,11 +1300,14 @@ export default function App({
               focusCounter={focusCounter}
               setFocusCounter={setFocusCounter}
               showLabels={showLabels}
+              stations={stations}
+              liveData={liveData}
             />
           )}
 
           {page === 'Devices' && (
             <DevicesPage
+              stations={stations}
               onSelect={(station) => {
                 setSelected(station);
                 setPage('3D Laboratory');
@@ -1197,7 +1317,9 @@ export default function App({
 
           {page === 'Alerts' && <AlertsPage />}
 
-          {page === 'Network activity' && <NetworkPage />}
+          {page === 'Network activity' && (
+            <NetworkPage stations={stations} />
+          )}
 
           {page === 'Settings' && (
             <SettingsPage
@@ -1210,6 +1332,9 @@ export default function App({
               signOutError={signOutError}
               accountEmail={accountEmail}
               accountName={accountName}
+              connectionStatus={connectionStatus}
+              apiUrl={apiUrl}
+              stations={stations}
             />
           )}
 
@@ -1217,9 +1342,9 @@ export default function App({
             <span>© 2026 NETRA · Laboratory security console</span>
             <span>
               <i />
-              {onlineCount} / {workstations.length} modeled endpoints online
+              {onlineCount} / {stations.length} inventory records online
               <b>·</b>
-              sample inventory
+              {liveData ? 'backend status' : 'sample inventory'}
             </span>
           </footer>
         </div>
