@@ -62,6 +62,24 @@ export interface NetraDashboardData {
   counts: DevicesResponse['counts'];
 }
 
+export interface ApplicationActivityEvent {
+  event_id: string;
+  event_type: 'started' | 'stopped';
+  process_name: string;
+  pid: number;
+  executable_name: string | null;
+  occurred_at: string;
+  received_at: string;
+}
+
+export interface ApplicationActivityResponse {
+  status: string;
+  device_code: string;
+  hostname: string | null;
+  count: number;
+  events: ApplicationActivityEvent[];
+}
+
 const rowX = [-4.15, 4.15];
 const deskZ = [8, 4.8, 1.6, -1.6, -4.8, -8];
 const seatOffset = [-1.15, 0, 1.15];
@@ -206,4 +224,18 @@ export async function fetchNetraDashboard(
     devices: devicesResponse.devices.map(mapDevice),
     counts: devicesResponse.counts,
   };
+}
+
+export async function fetchApplicationActivity(
+  deviceCode: string,
+  accessToken: string,
+  limit = 200,
+): Promise<ApplicationActivityResponse> {
+  const safeDeviceCode = encodeURIComponent(deviceCode);
+  const safeLimit = Math.min(500, Math.max(1, Math.trunc(limit)));
+
+  return request<ApplicationActivityResponse>(
+    `/api/activity/applications/${safeDeviceCode}?limit=${safeLimit}`,
+    accessToken,
+  );
 }
