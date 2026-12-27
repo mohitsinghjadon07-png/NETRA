@@ -404,12 +404,6 @@ function LabExperience({
           </button>
         }
       />
-              >
-            <Network size={15} />
-            Reset camera
-          </button>
-        }
-      />
 
       <div className="lab-selector">
         {labs.map((lab) => {
@@ -764,6 +758,7 @@ function formatActivityTimestamp(value: string): string {
     ? value
     : date.toLocaleString();
 }
+
 function ApplicationActivityPage({
   stations,
   accessToken,
@@ -782,7 +777,6 @@ function ApplicationActivityPage({
   const [eventFilter, setEventFilter] = useState('All');
   const [search, setSearch] = useState('');
   const [refreshKey, setRefreshKey] = useState(0);
-  const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
 
   useEffect(() => {
     if (
@@ -795,35 +789,35 @@ function ApplicationActivityPage({
 
   useEffect(() => {
     let active = true;
-    let timeoutId: ReturnType<typeof setTimeout> | undefined;
 
-    const loadEvents = async () => {
-      if (!liveData) {
-        setEvents([]);
-        setError(
-          'Live device inventory is unavailable. Application activity cannot be queried using demonstration devices.',
-        );
-        setLoading(false);
-        return;
-      }
+    if (!liveData) {
+      setEvents([]);
+      setError(
+        'Live device inventory is unavailable. Application activity cannot be queried using demonstration devices.',
+      );
+      setLoading(false);
 
-      if (!selectedDevice) {
-        setEvents([]);
-        setError('Select a registered device to view its application events.');
-        setLoading(false);
-        return;
-      }
+      return () => {
+        active = false;
+      };
+    }
 
-      setLoading(true);
-      setError('');
+    if (!selectedDevice) {
+      setEvents([]);
+      setError('Select a registered device to view its application events.');
+      setLoading(false);
 
-      try {
-        const response = await fetchApplicationActivity(
-          selectedDevice,
-          accessToken,
-          200,
-        );
+      return () => {
+        active = false;
+      };
+    }
 
+    setLoading(true);
+    setError('');
+    setEvents([]);
+
+    fetchApplicationActivity(selectedDevice, accessToken, 200)
+      .then((response) => {
         if (!active) return;
 
         if (!Array.isArray(response.events)) {
@@ -835,28 +829,23 @@ function ApplicationActivityPage({
         }
 
         setEvents(response.events);
-        setLastUpdated(new Date());
-      } catch (requestError: unknown) {
+      })
+      .catch((requestError: unknown) => {
         if (!active) return;
 
+        setEvents([]);
         setError(
           requestError instanceof Error
             ? requestError.message
             : 'Unable to load application activity.',
         );
-      } finally {
-        if (active) {
-          setLoading(false);
-          timeoutId = setTimeout(loadEvents, 5000);
-        }
-      }
-    };
-
-    loadEvents();
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
 
     return () => {
       active = false;
-      if (timeoutId) clearTimeout(timeoutId);
     };
   }, [selectedDevice, accessToken, liveData, refreshKey]);
 
@@ -898,378 +887,204 @@ function ApplicationActivityPage({
 
   return (
     <>
-      <style>{`
-        .activity-page {
-          font-size: 16px;
+      <PageHeading
+        title="Application activity"
+        eyebrow="ENDPOINT APPLICATION MONITORING"
+        description="Review application start and stop events reported by authorized NETRA agents."
+        action={
+          <button
+            className="btn btn-secondary"
+            onClick={() => setRefreshKey((value) => value + 1)}
+            disabled={loading || !liveData || !selectedDevice}
+          >
+            <Activity size={15} />
+            Refresh events
+          </button>
         }
+      />
 
-        .activity-page .page-heading h1 {
-          font-size: 32px;
-          line-height: 1.2;
-        }
-
-        .activity-page .page-heading p {
-          font-size: 15px;
-        }
-
-        .activity-page .eyebrow {
-          font-size: 12px;
-          letter-spacing: 1.4px;
-        }
-
-        .activity-page .privacy-banner {
-          font-size: 15px;
-          padding: 18px 20px;
-        }
-
-        .activity-page .privacy-banner p {
-          font-size: 14px;
-          line-height: 1.6;
-        }
-
-        .activity-page .table-toolbar {
-          font-size: 15px;
-          gap: 16px;
-          flex-wrap: wrap;
-        }
-
-        .activity-page .table-toolbar select,
-        .activity-page .search-box input {
-          font-size: 14px;
-          min-height: 42px;
-        }
-
-        .activity-page .table-count {
-          font-size: 14px;
-        }
-
-        .activity-page .stat-copy span {
-          font-size: 13px;
-        }
-
-        .activity-page .stat-copy strong {
-          font-size: 26px;
-        }
-
-        .activity-page .stat-copy small {
-          font-size: 12px;
-        }
-
-        .activity-page .table-wrap {
-          overflow-x: auto;
-        }
-
-        .activity-page table {
-          min-width: 900px;
-          width: 100%;
-        }
-
-        .activity-page th {
-          font-size: 12px;
-          padding: 15px 16px;
-          white-space: nowrap;
-        }
-
-        .activity-page td {
-          font-size: 14px;
-          padding: 16px;
-        }
-
-        .activity-page td b {
-          font-size: 15px;
-        }
-
-        .activity-page .severity-pill {
-          font-size: 12px;
-        }
-
-        .activity-page .table-foot {
-          font-size: 13px;
-          padding: 16px 20px;
-        }
-
-        .activity-page .inspector-empty {
-          font-size: 15px;
-          padding: 32px 20px;
-        }
-
-        .activity-page .inspector-empty strong {
-          font-size: 17px;
-        }
-
-        .activity-page .inspector-empty span {
-          font-size: 14px;
-        }
-
-        .activity-page .btn {
-          font-size: 14px;
-          min-height: 42px;
-        }
-
-        .activity-refresh-status {
-          display: flex;
-          align-items: center;
-          flex-wrap: wrap;
-          gap: 10px;
-          color: var(--text-muted, #9aa8ba);
-          font-size: 13px;
-          margin: 0 0 16px;
-        }
-
-        .activity-refresh-dot {
-          width: 8px;
-          height: 8px;
-          border-radius: 50%;
-          background: #20b98a;
-          box-shadow: 0 0 10px rgba(32, 185, 138, 0.45);
-        }
-
-        .activity-refresh-dot.refreshing {
-          background: #e5a43b;
-          box-shadow: 0 0 10px rgba(229, 164, 59, 0.45);
-        }
-
-        @media (max-width: 700px) {
-          .activity-page .page-heading h1 {
-            font-size: 26px;
-          }
-
-          .activity-page .table-toolbar {
-            align-items: stretch;
-          }
-
-          .activity-page .table-toolbar select {
-            width: 100%;
-          }
-        }
-      `}</style>
-
-      <div className="activity-page">
-        <PageHeading
-          title="Application activity"
-          eyebrow="ENDPOINT APPLICATION MONITORING"
-          description="Review application start and stop events reported by authorized NETRA agents."
-          action={
-            <button
-              className="btn btn-secondary"
-              onClick={() => setRefreshKey((value) => value + 1)}
-              disabled={loading || !liveData || !selectedDevice}
-            >
-              <Activity size={15} />
-              Refresh events
-            </button>
-          }
-        />
-
-        <div className="activity-refresh-status">
-          <span
-            className={`activity-refresh-dot ${loading ? 'refreshing' : ''}`}
-          />
-          <span>
-            {loading
-              ? 'Updating application activity…'
-              : 'AUTO-REFRESH · EVERY 5 SECONDS'}
-          </span>
-          <span>
-            {lastUpdated
-              ? `Last updated: ${lastUpdated.toLocaleTimeString()}`
-              : 'Waiting for first update'}
-          </span>
+      <div className="privacy-banner">
+        <ShieldCheck size={18} />
+        <div>
+          <b>Authorized endpoint telemetry</b>
+          <p>
+            This view displays process names, process IDs and event timestamps.
+            It does not display keystrokes, private messages or screen content.
+          </p>
         </div>
+      </div>
 
-        <div className="privacy-banner">
-          <ShieldCheck size={18} />
+      <section className="card table-card">
+        <div className="table-toolbar">
           <div>
-            <b>Authorized endpoint telemetry</b>
-            <p>
-              This view displays process names, process IDs and event timestamps.
-              It does not display keystrokes, private messages or screen content.
+            <b>Choose workstation</b>
+            <p className="card-subtitle">
+              Select a registered device to retrieve its recent events.
             </p>
           </div>
+
+          <select
+            value={selectedDevice}
+            onChange={(event) => setSelectedDevice(event.target.value)}
+            disabled={!liveData || stations.length === 0}
+            aria-label="Select workstation"
+          >
+            {stations.length === 0 && (
+              <option value="">No registered devices</option>
+            )}
+
+            {stations.map((station) => (
+              <option key={station.id} value={station.id}>
+                {station.id} — {station.name}
+              </option>
+            ))}
+          </select>
         </div>
 
-        <section className="card table-card">
+        {selectedStation && (
           <div className="table-toolbar">
+            <span className="table-count">
+              {selectedStation.id} · {selectedStation.labId} · {selectedStation.status}
+            </span>
+
+            <span className="table-count">
+              {events.length} recent events loaded
+            </span>
+          </div>
+        )}
+
+        <div className="table-toolbar">
+          <label className="search-box">
+            <Search size={14} />
+            <input
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              placeholder="Search application or PID"
+            />
+          </label>
+
+          <select
+            value={eventFilter}
+            onChange={(event) => setEventFilter(event.target.value)}
+            aria-label="Filter event type"
+          >
+            <option value="All">All events</option>
+            <option value="Started">Started</option>
+            <option value="Stopped">Stopped</option>
+          </select>
+        </div>
+
+        {loading && (
+          <div className="inspector-empty">
+            <Activity size={22} />
+            <strong>Loading application events</strong>
+            <span>Retrieving recent events from the NETRA backend.</span>
+          </div>
+        )}
+
+        {!loading && error && (
+          <div className="privacy-banner" role="alert">
+            <AlertTriangle size={18} />
             <div>
-              <b>Choose workstation</b>
-              <p className="card-subtitle">
-                Select a registered device to retrieve its recent events.
-              </p>
+              <b>Application activity unavailable</b>
+              <p>{error}</p>
             </div>
-
-            <select
-              value={selectedDevice}
-              onChange={(event) => setSelectedDevice(event.target.value)}
-              disabled={!liveData || stations.length === 0}
-              aria-label="Select workstation"
-            >
-              {stations.length === 0 && (
-                <option value="">No registered devices</option>
-              )}
-
-              {stations.map((station) => (
-                <option key={station.id} value={station.id}>
-                  {station.id} — {station.name}
-                </option>
-              ))}
-            </select>
           </div>
+        )}
 
-          {selectedStation && (
-            <div className="table-toolbar">
-              <span className="table-count">
-                {selectedStation.id} · {selectedStation.labId} · {selectedStation.status}
-              </span>
-
-              <span className="table-count">
-                {events.length} recent events loaded
-              </span>
-            </div>
-          )}
-
-          <div className="table-toolbar">
-            <label className="search-box">
-              <Search size={14} />
-              <input
-                value={search}
-                onChange={(event) => setSearch(event.target.value)}
-                placeholder="Search application or PID"
-              />
-            </label>
-
-            <select
-              value={eventFilter}
-              onChange={(event) => setEventFilter(event.target.value)}
-              aria-label="Filter event type"
-            >
-              <option value="All">All events</option>
-              <option value="Started">Started</option>
-              <option value="Stopped">Stopped</option>
-            </select>
+        {!loading && !error && (
+          <div className="stats-row">
+            <StatCard
+              icon={Activity}
+              label="Recent events"
+              value={events.length}
+              hint="Latest API response"
+              tone="blue"
+            />
+            <StatCard
+              icon={Monitor}
+              label="Unique applications"
+              value={uniqueApplications}
+              hint="In returned events"
+              tone="green"
+            />
+            <StatCard
+              icon={Clock3}
+              label="Application starts"
+              value={startedCount}
+              hint="Started events"
+              tone="blue"
+            />
+            <StatCard
+              icon={ShieldCheck}
+              label="Application stops"
+              value={stoppedCount}
+              hint="Stopped events"
+              tone="amber"
+            />
           </div>
+        )}
 
-          {loading && events.length === 0 && (
-            <div className="inspector-empty">
-              <Activity size={22} />
-              <strong>Loading application events</strong>
-              <span>Retrieving recent events from the NETRA backend.</span>
-            </div>
-          )}
+        {!loading && !error && (
+          <>
+            <div className="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>APPLICATION</th>
+                    <th>EVENT</th>
+                    <th>PID</th>
+                    <th>EXECUTABLE</th>
+                    <th>OCCURRED AT</th>
+                    <th>RECEIVED AT</th>
+                  </tr>
+                </thead>
 
-          {!loading && error && (
-            <div className="privacy-banner" role="alert">
-              <AlertTriangle size={18} />
-              <div>
-                <b>Application activity unavailable</b>
-                <p>{error}</p>
-              </div>
-            </div>
-          )}
-
-          {error && events.length > 0 && (
-            <div className="privacy-banner" role="alert">
-              <AlertTriangle size={18} />
-              <div>
-                <b>Refresh failed — showing previously loaded events</b>
-                <p>{error}</p>
-              </div>
-            </div>
-          )}
-
-          {!error && (
-            <div className="stats-row">
-              <StatCard
-                icon={Activity}
-                label="Recent events"
-                value={events.length}
-                hint="Latest API response"
-                tone="blue"
-              />
-              <StatCard
-                icon={Monitor}
-                label="Unique applications"
-                value={uniqueApplications}
-                hint="In returned events"
-                tone="green"
-              />
-              <StatCard
-                icon={Clock3}
-                label="Application starts"
-                value={startedCount}
-                hint="Started events"
-                tone="blue"
-              />
-              <StatCard
-                icon={ShieldCheck}
-                label="Application stops"
-                value={stoppedCount}
-                hint="Stopped events"
-                tone="amber"
-              />
-            </div>
-          )}
-
-          {!error && (
-            <>
-              <div className="table-wrap">
-                <table>
-                  <thead>
-                    <tr>
-                      <th>APPLICATION</th>
-                      <th>EVENT</th>
-                      <th>PID</th>
-                      <th>EXECUTABLE</th>
-                      <th>OCCURRED AT</th>
-                      <th>RECEIVED AT</th>
+                <tbody>
+                  {filteredEvents.map((event) => (
+                    <tr key={event.event_id}>
+                      <td>
+                        <b>{event.process_name}</b>
+                      </td>
+                      <td>
+                        <span
+                          className={`severity-pill ${
+                            event.event_type === 'started'
+                              ? 'severity-low'
+                              : 'severity-medium'
+                          }`}
+                        >
+                          {event.event_type}
+                        </span>
+                      </td>
+                      <td>{event.pid}</td>
+                      <td>{event.executable_name || '—'}</td>
+                      <td>{formatActivityTimestamp(event.occurred_at)}</td>
+                      <td>{formatActivityTimestamp(event.received_at)}</td>
                     </tr>
-                  </thead>
+                  ))}
+                </tbody>
+              </table>
+            </div>
 
-                  <tbody>
-                    {filteredEvents.map((event) => (
-                      <tr key={event.event_id}>
-                        <td>
-                          <b>{event.process_name}</b>
-                        </td>
-                        <td>
-                          <span
-                            className={`severity-pill ${
-                              event.event_type === 'started'
-                                ? 'severity-low'
-                                : 'severity-medium'
-                            }`}
-                          >
-                            {event.event_type}
-                          </span>
-                        </td>
-                        <td>{event.pid}</td>
-                        <td>{event.executable_name || '—'}</td>
-                        <td>{formatActivityTimestamp(event.occurred_at)}</td>
-                        <td>{formatActivityTimestamp(event.received_at)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+            {filteredEvents.length === 0 && (
+              <div className="inspector-empty">
+                <Activity size={22} />
+                <strong>No matching application events</strong>
+                <span>
+                  No events match the selected filter. The device may not
+                  have reported recent activity.
+                </span>
               </div>
+            )}
 
-              {filteredEvents.length === 0 && (
-                <div className="inspector-empty">
-                  <Activity size={22} />
-                  <strong>No matching application events</strong>
-                  <span>
-                    No events match the selected filter. The device may not
-                    have reported recent activity.
-                  </span>
-                </div>
-              )}
-
-              <div className="table-foot">
-                Showing {filteredEvents.length} of {events.length} returned events.
-                The API request is limited to the latest 200 events.
-              </div>
-            </>
-          )}
-        </section>
-      </div>
+            <div className="table-foot">
+              Showing {filteredEvents.length} of {events.length} returned events.
+              The API request is limited to the latest 200 events.
+            </div>
+          </>
+        )}
+      </section>
     </>
   );
 }
