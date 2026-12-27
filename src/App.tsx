@@ -759,6 +759,15 @@ function formatActivityTimestamp(value: string): string {
     : date.toLocaleString();
 }
 
+
+function formatActivityTimestamp(value: string): string {
+  const date = new Date(value);
+
+  return Number.isNaN(date.getTime())
+    ? value
+    : date.toLocaleString();
+}
+
 function ApplicationActivityPage({
   stations,
   accessToken,
@@ -773,11 +782,14 @@ function ApplicationActivityPage({
   );
   const [events, setEvents] = useState<ApplicationActivityEvent[]>([]);
   const [loading, setLoading] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
   const [eventFilter, setEventFilter] = useState('All');
   const [search, setSearch] = useState('');
   const [refreshKey, setRefreshKey] = useState(0);
+  const [lastUpdated, setLastUpdated] = useState<string | null>(null);
 
+  // Keep the selected device valid when the inventory changes.
   useEffect(() => {
     if (
       stations.length > 0 &&
@@ -787,15 +799,21 @@ function ApplicationActivityPage({
     }
   }, [stations, selectedDevice]);
 
+  // Automatic polling. The next request starts only after
+  // the previous request finishes, preventing overlapping requests.
   useEffect(() => {
     let active = true;
+    let timeoutId: ReturnType<typeof setTimeout> | undefined;
+    let firstRequest = true;
 
     if (!liveData) {
       setEvents([]);
+      setLastUpdated(null);
       setError(
         'Live device inventory is unavailable. Application activity cannot be queried using demonstration devices.',
       );
       setLoading(false);
+      setRefreshing(false);
 
       return () => {
         active = false;
@@ -804,8 +822,10 @@ function ApplicationActivityPage({
 
     if (!selectedDevice) {
       setEvents([]);
+      setLastUpdated(null);
       setError('Select a registered device to view its application events.');
       setLoading(false);
+      setRefreshing(false);
 
       return () => {
         active = false;
@@ -813,39 +833,69 @@ function ApplicationActivityPage({
     }
 
     setLoading(true);
+    setRefreshing(false);
     setError('');
+    setLastUpdated(null);
     setEvents([]);
 
-    fetchApplicationActivity(selectedDevice, accessToken, 200)
-      .then((response) => {
+    const loadEvents = async () => {
+      if (!active) return;
+
+      if (!firstRequest) {
+        setRefreshing(true);
+      }
+
+      try {
+        const response = await fetchApplicationActivity(
+          selectedDevice,
+          accessToken,
+          200,
+        );
+
         if (!active) return;
 
         if (!Array.isArray(response.events)) {
-          throw new Error('The API returned an invalid application event list.');
+          throw new Error(
+            'The API returned an invalid application event list.',
+          );
         }
 
         if (response.device_code !== selectedDevice) {
-          throw new Error('The API returned events for a different device.');
+          throw new Error(
+            'The API returned events for a different device.',
+          );
         }
 
         setEvents(response.events);
-      })
-      .catch((requestError: unknown) => {
+        setError('');
+        setLastUpdated(new Date().toLocaleTimeString());
+      } catch (requestError: unknown) {
         if (!active) return;
 
-        setEvents([]);
         setError(
           requestError instanceof Error
             ? requestError.message
             : 'Unable to load application activity.',
         );
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
+      } finally {
+        if (active) {
+          firstRequest = false;
+          setLoading(false);
+          setRefreshing(false);
+
+          timeoutId = setTimeout(loadEvents, 5000);
+        }
+      }
+    };
+
+    loadEvents();
 
     return () => {
       active = false;
+
+      if (timeoutId !== undefined) {
+        clearTimeout(timeoutId);
+      }
     };
   }, [selectedDevice, accessToken, liveData, refreshKey]);
 
@@ -886,7 +936,175 @@ function ApplicationActivityPage({
   );
 
   return (
-    <>
+    <div className="application-activity-page">
+      <style>{`
+        .application-activity-page {
+          font-size: 16px;
+        }
+
+        .application-activity-page .page-heading h1 {
+          font-size: 32px;
+          line-height: 1.25;
+        }
+
+        .application-activity-page .page-heading p {
+          font-size: 16px;
+          line-height: 1.6;
+        }
+
+        .application-activity-page .eyebrow {
+          font-size: 13px;
+          letter-spacing: 1.5px;
+        }
+
+        .application-activity-page .privacy-banner {
+          padding: 20px;
+          font-size: 16px;
+          line-height: 1.6;
+        }
+
+        .application-activity-page .privacy-banner b {
+          font-size: 18px;
+        }
+
+        .application-activity-page .privacy-banner p {
+          font-size: 15px;
+          line-height: 1.6;
+        }
+
+        .application-activity-page .card-title {
+          font-size: 19px;
+        }
+
+        .application-activity-page .card-subtitle {
+          font-size: 15px;
+          line-height: 1.6;
+        }
+
+        .application-activity-page .table-toolbar {
+          gap: 16px;
+          font-size: 16px;
+        }
+
+        .application-activity-page .table-toolbar b {
+          font-size: 17px;
+        }
+
+        .application-activity-page .table-count {
+          font-size: 15px;
+        }
+
+        .application-activity-page select,
+        .application-activity-page input {
+          font-size: 16px;
+          min-height: 44px;
+        }
+
+        .application-activity-page .search-box {
+          min-height: 44px;
+        }
+
+        .application-activity-page .table-wrap th {
+          font-size: 13px;
+          padding: 17px 14px;
+          white-space: nowrap;
+        }
+
+        .application-activity-page .table-wrap td {
+          font-size: 15px;
+          padding: 17px 14px;
+        }
+
+        .application-activity-page .table-wrap td b {
+          font-size: 16px;
+        }
+
+        .application-activity-page .table-foot {
+          font-size: 14px;
+          padding: 17px;
+        }
+
+        .application-activity-page .stat-copy > span {
+          font-size: 14px;
+        }
+
+        .application-activity-page .stat-copy strong {
+          font-size: 28px;
+        }
+
+        .application-activity-page .stat-copy small {
+          font-size: 13px;
+        }
+
+        .application-activity-page .inspector-empty strong {
+          font-size: 19px;
+        }
+
+        .application-activity-page .inspector-empty span {
+          font-size: 15px;
+          line-height: 1.6;
+        }
+
+        .application-activity-page .btn {
+          min-height: 44px;
+          font-size: 15px;
+        }
+
+        .application-activity-page .activity-refresh-status {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          flex-wrap: wrap;
+          gap: 12px;
+          padding: 14px 18px;
+          border-bottom: 1px solid var(--border, rgba(128,128,128,.2));
+          font-size: 14px;
+        }
+
+        .application-activity-page .activity-refresh-status strong {
+          font-size: 14px;
+        }
+
+        .application-activity-page .activity-refresh-indicator {
+          display: inline-flex;
+          align-items: center;
+          gap: 8px;
+          font-weight: 600;
+        }
+
+        .application-activity-page .activity-refresh-dot {
+          width: 9px;
+          height: 9px;
+          border-radius: 50%;
+          background: #16a36a;
+          display: inline-block;
+        }
+
+        .application-activity-page .activity-refresh-dot.refreshing {
+          background: #d99b35;
+          animation: netra-refresh-pulse 1s infinite;
+        }
+
+        @keyframes netra-refresh-pulse {
+          0%, 100% { opacity: 1; }
+          50% { opacity: .35; }
+        }
+
+        @media (max-width: 700px) {
+          .application-activity-page .page-heading h1 {
+            font-size: 26px;
+          }
+
+          .application-activity-page .table-toolbar {
+            flex-wrap: wrap;
+          }
+
+          .application-activity-page .table-wrap {
+            overflow-x: auto;
+          }
+        }
+      `}</style>
+
       <PageHeading
         title="Application activity"
         eyebrow="ENDPOINT APPLICATION MONITORING"
@@ -895,16 +1113,16 @@ function ApplicationActivityPage({
           <button
             className="btn btn-secondary"
             onClick={() => setRefreshKey((value) => value + 1)}
-            disabled={loading || !liveData || !selectedDevice}
+            disabled={loading || refreshing || !liveData || !selectedDevice}
           >
-            <Activity size={15} />
+            <Activity size={17} />
             Refresh events
           </button>
         }
       />
 
       <div className="privacy-banner">
-        <ShieldCheck size={18} />
+        <ShieldCheck size={20} />
         <div>
           <b>Authorized endpoint telemetry</b>
           <p>
@@ -953,9 +1171,24 @@ function ApplicationActivityPage({
           </div>
         )}
 
+        <div className="activity-refresh-status">
+          <span className="activity-refresh-indicator">
+            <i
+              className={`activity-refresh-dot ${
+                refreshing ? 'refreshing' : ''
+              }`}
+            />
+            {refreshing ? 'Updating events...' : 'AUTO-REFRESH · EVERY 5 SECONDS'}
+          </span>
+
+          <span>
+            Last updated: <strong>{lastUpdated ?? 'Waiting for first response'}</strong>
+          </span>
+        </div>
+
         <div className="table-toolbar">
           <label className="search-box">
-            <Search size={14} />
+            <Search size={17} />
             <input
               value={search}
               onChange={(event) => setSearch(event.target.value)}
@@ -976,7 +1209,7 @@ function ApplicationActivityPage({
 
         {loading && (
           <div className="inspector-empty">
-            <Activity size={22} />
+            <Activity size={25} />
             <strong>Loading application events</strong>
             <span>Retrieving recent events from the NETRA backend.</span>
           </div>
@@ -984,7 +1217,7 @@ function ApplicationActivityPage({
 
         {!loading && error && (
           <div className="privacy-banner" role="alert">
-            <AlertTriangle size={18} />
+            <AlertTriangle size={20} />
             <div>
               <b>Application activity unavailable</b>
               <p>{error}</p>
@@ -993,40 +1226,41 @@ function ApplicationActivityPage({
         )}
 
         {!loading && !error && (
-          <div className="stats-row">
-            <StatCard
-              icon={Activity}
-              label="Recent events"
-              value={events.length}
-              hint="Latest API response"
-              tone="blue"
-            />
-            <StatCard
-              icon={Monitor}
-              label="Unique applications"
-              value={uniqueApplications}
-              hint="In returned events"
-              tone="green"
-            />
-            <StatCard
-              icon={Clock3}
-              label="Application starts"
-              value={startedCount}
-              hint="Started events"
-              tone="blue"
-            />
-            <StatCard
-              icon={ShieldCheck}
-              label="Application stops"
-              value={stoppedCount}
-              hint="Stopped events"
-              tone="amber"
-            />
-          </div>
-        )}
-
-        {!loading && !error && (
           <>
+            <div className="stats-row">
+              <StatCard
+                icon={Activity}
+                label="Recent events"
+                value={events.length}
+                hint="Latest API response"
+                tone="blue"
+              />
+
+              <StatCard
+                icon={Monitor}
+                label="Unique applications"
+                value={uniqueApplications}
+                hint="In returned events"
+                tone="green"
+              />
+
+              <StatCard
+                icon={Clock3}
+                label="Application starts"
+                value={startedCount}
+                hint="Started events"
+                tone="blue"
+              />
+
+              <StatCard
+                icon={ShieldCheck}
+                label="Application stops"
+                value={stoppedCount}
+                hint="Stopped events"
+                tone="amber"
+              />
+            </div>
+
             <div className="table-wrap">
               <table>
                 <thead>
@@ -1046,6 +1280,7 @@ function ApplicationActivityPage({
                       <td>
                         <b>{event.process_name}</b>
                       </td>
+
                       <td>
                         <span
                           className={`severity-pill ${
@@ -1057,6 +1292,7 @@ function ApplicationActivityPage({
                           {event.event_type}
                         </span>
                       </td>
+
                       <td>{event.pid}</td>
                       <td>{event.executable_name || '—'}</td>
                       <td>{formatActivityTimestamp(event.occurred_at)}</td>
@@ -1069,7 +1305,7 @@ function ApplicationActivityPage({
 
             {filteredEvents.length === 0 && (
               <div className="inspector-empty">
-                <Activity size={22} />
+                <Activity size={25} />
                 <strong>No matching application events</strong>
                 <span>
                   No events match the selected filter. The device may not
@@ -1085,7 +1321,7 @@ function ApplicationActivityPage({
           </>
         )}
       </section>
-    </>
+    </div>
   );
 }
 
