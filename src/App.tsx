@@ -1,4 +1,3 @@
-
 import {
   useCallback,
   useEffect,
@@ -10,8 +9,6 @@ import {
 import {
   Activity,
   AlertTriangle,
-  ArrowDownRight,
-  ArrowUpRight,
   Bell,
   ChevronDown,
   ChevronRight,
@@ -30,7 +27,6 @@ import {
   Network,
   Search,
   Settings2,
-  Shield,
   ShieldAlert,
   ShieldCheck,
   Sun,
@@ -53,7 +49,9 @@ import { exportCsv } from './lib';
 
 import {
   fetchNetraDashboard,
+  fetchApplicationActivity,
   type NetraDashboardData,
+  type ApplicationActivityEvent,
 } from './services/netraApi';
 
 type Page =
@@ -61,7 +59,7 @@ type Page =
   | '3D Laboratory'
   | 'Devices'
   | 'Alerts'
-  | 'Network activity'
+  | 'Application activity'
   | 'Settings';
 
 type Theme = 'dark' | 'light';
@@ -82,7 +80,7 @@ const navigation = [
   { title: '3D Laboratory' as Page, icon: Command },
   { title: 'Devices' as Page, icon: Monitor },
   { title: 'Alerts' as Page, icon: ShieldAlert },
-  { title: 'Network activity' as Page, icon: Activity },
+  { title: 'Application activity' as Page, icon: Activity },
   { title: 'Settings' as Page, icon: Settings2 },
 ];
 
@@ -753,39 +751,340 @@ function AlertsPage() {
   );
 }
 
-function NetworkPage({ stations }: { stations: Workstation[] }) {
+function formatActivityTimestamp(value: string): string {
+  const date = new Date(value);
+
+  return Number.isNaN(date.getTime())
+    ? value
+    : date.toLocaleString();
+}
+
+function ApplicationActivityPage({
+  stations,
+  accessToken,
+  liveData,
+}: {
+  stations: Workstation[];
+  accessToken: string;
+  liveData: boolean;
+}) {
+  const [selectedDevice, setSelectedDevice] = useState(
+    stations[0]?.id ?? '',
+  );
+  const [events, setEvents] = useState<ApplicationActivityEvent[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+  const [eventFilter, setEventFilter] = useState('All');
+  const [search, setSearch] = useState('');
+  const [refreshKey, setRefreshKey] = useState(0);
+
+  useEffect(() => {
+    if (
+      stations.length > 0 &&
+      !stations.some((station) => station.id === selectedDevice)
+    ) {
+      setSelectedDevice(stations[0].id);
+    }
+  }, [stations, selectedDevice]);
+
+  useEffect(() => {
+    let active = true;
+
+    if (!liveData) {
+      setEvents([]);
+      setError(
+        'Live device inventory is unavailable. Application activity cannot be queried using demonstration devices.',
+      );
+      setLoading(false);
+
+      return () => {
+        active = false;
+      };
+    }
+
+    if (!selectedDevice) {
+      setEvents([]);
+      setError('Select a registered device to view its application events.');
+      setLoading(false);
+
+      return () => {
+        active = false;
+      };
+    }
+
+    setLoading(true);
+    setError('');
+    setEvents([]);
+
+    fetchApplicationActivity(selectedDevice, accessToken, 200)
+      .then((response) => {
+        if (!active) return;
+
+        if (!Array.isArray(response.events)) {
+          throw new Error('The API returned an invalid application event list.');
+        }
+
+        if (response.device_code !== selectedDevice) {
+          throw new Error('The API returned events for a different device.');
+        }
+
+        setEvents(response.events);
+      })
+      .catch((requestError: unknown) => {
+        if (!active) return;
+
+        setEvents([]);
+        setError(
+          requestError instanceof Error
+            ? requestError.message
+            : 'Unable to load application activity.',
+        );
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [selectedDevice, accessToken, liveData, refreshKey]);
+
+  const filteredEvents = useMemo(() => {
+    const query = search.trim().toLowerCase();
+
+    return events.filter((event) => {
+      const matchesType =
+        eventFilter === 'All' ||
+        event.event_type === eventFilter.toLowerCase();
+
+      const searchableText = [
+        event.process_name,
+        event.executable_name ?? '',
+        String(event.pid),
+      ]
+        .join(' ')
+        .toLowerCase();
+
+      return matchesType && (!query || searchableText.includes(query));
+    });
+  }, [events, eventFilter, search]);
+
+  const startedCount = events.filter(
+    (event) => event.event_type === 'started',
+  ).length;
+
+  const stoppedCount = events.filter(
+    (event) => event.event_type === 'stopped',
+  ).length;
+
+  const uniqueApplications = new Set(
+    events.map((event) => event.process_name.toLowerCase()),
+  ).size;
+
+  const selectedStation = stations.find(
+    (station) => station.id === selectedDevice,
+  );
+
   return (
     <>
       <PageHeading
-        title="Network activity"
-        eyebrow="NETWORK TELEMETRY"
-        description="Illustrative network traffic. Live network telemetry is not connected."
+        title="Application activity"
+        eyebrow="ENDPOINT APPLICATION MONITORING"
+        description="Review application start and stop events reported by authorized NETRA agents."
+        action={
+          <button
+            className="btn btn-secondary"
+            onClick={() => setRefreshKey((value) => value + 1)}
+            disabled={loading || !liveData || !selectedDevice}
+          >
+            <Activity size={15} />
+            Refresh events
+          </button>
+        }
       />
-
-      <div className="stats-row">
-        <StatCard icon={ArrowDownRight} label="Inbound" value="42.8 Mbps" hint="Latest sample" tone="blue" />
-        <StatCard icon={ArrowUpRight} label="Outbound" value="18.6 Mbps" hint="Latest sample" tone="green" />
-        <StatCard icon={Network} label="Registered endpoints" value={stations.length} hint="Inventory records" tone="blue" />
-        <StatCard icon={Shield} label="Traffic telemetry" value="Demo data" hint="Not connected" tone="amber" />
-      </div>
-
-      <section className="card chart-card">
-        <div className="card-header">
-          <div className="card-title">Network traffic trend</div>
-          <span className="small-demo-tag">DEMO TELEMETRY</span>
-        </div>
-        <MiniTraffic />
-      </section>
 
       <div className="privacy-banner">
         <ShieldCheck size={18} />
         <div>
-          <b>Authorized telemetry only</b>
+          <b>Authorized endpoint telemetry</b>
           <p>
-            Use endpoint and network metadata approved by your institution.
+            This view displays process names, process IDs and event timestamps.
+            It does not display keystrokes, private messages or screen content.
           </p>
         </div>
       </div>
+
+      <section className="card table-card">
+        <div className="table-toolbar">
+          <div>
+            <b>Choose workstation</b>
+            <p className="card-subtitle">
+              Select a registered device to retrieve its recent events.
+            </p>
+          </div>
+
+          <select
+            value={selectedDevice}
+            onChange={(event) => setSelectedDevice(event.target.value)}
+            disabled={!liveData || stations.length === 0}
+            aria-label="Select workstation"
+          >
+            {stations.length === 0 && (
+              <option value="">No registered devices</option>
+            )}
+
+            {stations.map((station) => (
+              <option key={station.id} value={station.id}>
+                {station.id} — {station.name}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        {selectedStation && (
+          <div className="table-toolbar">
+            <span className="table-count">
+              {selectedStation.id} · {selectedStation.labId} · {selectedStation.status}
+            </span>
+
+            <span className="table-count">
+              {events.length} recent events loaded
+            </span>
+          </div>
+        )}
+
+        <div className="table-toolbar">
+          <label className="search-box">
+            <Search size={14} />
+            <input
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              placeholder="Search application or PID"
+            />
+          </label>
+
+          <select
+            value={eventFilter}
+            onChange={(event) => setEventFilter(event.target.value)}
+            aria-label="Filter event type"
+          >
+            <option value="All">All events</option>
+            <option value="Started">Started</option>
+            <option value="Stopped">Stopped</option>
+          </select>
+        </div>
+
+        {loading && (
+          <div className="inspector-empty">
+            <Activity size={22} />
+            <strong>Loading application events</strong>
+            <span>Retrieving recent events from the NETRA backend.</span>
+          </div>
+        )}
+
+        {!loading && error && (
+          <div className="privacy-banner" role="alert">
+            <AlertTriangle size={18} />
+            <div>
+              <b>Application activity unavailable</b>
+              <p>{error}</p>
+            </div>
+          </div>
+        )}
+
+        {!loading && !error && (
+          <div className="stats-row">
+            <StatCard
+              icon={Activity}
+              label="Recent events"
+              value={events.length}
+              hint="Latest API response"
+              tone="blue"
+            />
+            <StatCard
+              icon={Monitor}
+              label="Unique applications"
+              value={uniqueApplications}
+              hint="In returned events"
+              tone="green"
+            />
+            <StatCard
+              icon={Clock3}
+              label="Application starts"
+              value={startedCount}
+              hint="Started events"
+              tone="blue"
+            />
+            <StatCard
+              icon={ShieldCheck}
+              label="Application stops"
+              value={stoppedCount}
+              hint="Stopped events"
+              tone="amber"
+            />
+          </div>
+        )}
+
+        {!loading && !error && (
+          <>
+            <div className="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>APPLICATION</th>
+                    <th>EVENT</th>
+                    <th>PID</th>
+                    <th>EXECUTABLE</th>
+                    <th>OCCURRED AT</th>
+                    <th>RECEIVED AT</th>
+                  </tr>
+                </thead>
+
+                <tbody>
+                  {filteredEvents.map((event) => (
+                    <tr key={event.event_id}>
+                      <td>
+                        <b>{event.process_name}</b>
+                      </td>
+                      <td>
+                        <span
+                          className={`severity-pill ${
+                            event.event_type === 'started'
+                              ? 'severity-low'
+                              : 'severity-medium'
+                          }`}
+                        >
+                          {event.event_type}
+                        </span>
+                      </td>
+                      <td>{event.pid}</td>
+                      <td>{event.executable_name || '—'}</td>
+                      <td>{formatActivityTimestamp(event.occurred_at)}</td>
+                      <td>{formatActivityTimestamp(event.received_at)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            {filteredEvents.length === 0 && (
+              <div className="inspector-empty">
+                <Activity size={22} />
+                <strong>No matching application events</strong>
+                <span>
+                  No events match the selected filter. The device may not
+                  have reported recent activity.
+                </span>
+              </div>
+            )}
+
+            <div className="table-foot">
+              Showing {filteredEvents.length} of {events.length} returned events.
+              The API request is limited to the latest 200 events.
+            </div>
+          </>
+        )}
+      </section>
     </>
   );
 }
@@ -1079,6 +1378,7 @@ export default function App({
 
   const stations = dashboard?.devices ?? workstations;
   const liveData = dashboard !== null;
+
   const connectionStatus = apiLoading
     ? 'connecting'
     : liveData
@@ -1317,8 +1617,12 @@ export default function App({
 
           {page === 'Alerts' && <AlertsPage />}
 
-          {page === 'Network activity' && (
-            <NetworkPage stations={stations} />
+          {page === 'Application activity' && (
+            <ApplicationActivityPage
+              stations={stations}
+              accessToken={accessToken}
+              liveData={liveData}
+            />
           )}
 
           {page === 'Settings' && (
