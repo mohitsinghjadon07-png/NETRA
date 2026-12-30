@@ -1,4 +1,3 @@
-
 import type { LabId, Workstation } from '../data/lab';
 
 const API_BASE_URL = (
@@ -78,6 +77,22 @@ export interface ApplicationActivityResponse {
   hostname: string | null;
   count: number;
   events: ApplicationActivityEvent[];
+}
+
+export interface WebsiteActivityEvent {
+  event_id: string;
+  event_type: 'visited';
+  domain: string;
+  occurred_at: string;
+  received_at?: string;
+}
+
+export interface WebsiteActivityResponse {
+  status: string;
+  device_code: string;
+  hostname: string | null;
+  count: number;
+  events: WebsiteActivityEvent[];
 }
 
 const rowX = [-4.15, 4.15];
@@ -236,6 +251,20 @@ export async function fetchApplicationActivity(
 
   return request<ApplicationActivityResponse>(
     `/api/activity/applications/${safeDeviceCode}?limit=${safeLimit}`,
+    accessToken,
+  );
+}
+
+export async function fetchWebsiteActivity(
+  deviceCode: string,
+  accessToken: string,
+  limit = 100,
+): Promise<WebsiteActivityResponse> {
+  const safeDeviceCode = encodeURIComponent(deviceCode);
+  const safeLimit = Math.min(100, Math.max(1, Math.trunc(limit)));
+
+  return request<WebsiteActivityResponse>(
+    `/api/activity/websites/${safeDeviceCode}?limit=${safeLimit}`,
     accessToken,
   );
 }
