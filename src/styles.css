@@ -68,6 +68,134 @@
   touch-action: none !important;
   cursor: grab;
 }
+/* NETRA endpoint website activity inspector */
+
+.domain-current-card {
+  padding: 12px;
+  margin-bottom: 12px;
+  border: 1px solid #dce7f5;
+  border-radius: 9px;
+  background: #f7faff;
+}
+
+.domain-current-heading {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: #7185a3;
+  font-size: 9px;
+}
+
+.domain-current-heading svg {
+  color: #3978d7;
+}
+
+.domain-value {
+  margin-top: 10px;
+  overflow-wrap: anywhere;
+  color: #263b59;
+  font: 700 15px 'DM Mono', monospace;
+}
+
+.domain-time {
+  margin-top: 6px;
+  color: #8998aa;
+  font-size: 8px;
+}
+
+.domain-empty {
+  color: #9aa6b5;
+  font: 500 10px Manrope, sans-serif;
+}
+
+.domain-error {
+  margin: 8px 0;
+  padding: 9px;
+  border: 1px solid #f0d6d4;
+  border-radius: 7px;
+  background: #fff6f5;
+  color: #bd5550;
+  font-size: 8px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.domain-history-heading {
+  margin: 14px 0 8px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: #929eae;
+  font: 8px 'DM Mono', monospace;
+  letter-spacing: .09em;
+}
+
+.domain-history-heading small {
+  color: #a0aab7;
+  font-size: 8px;
+  letter-spacing: 0;
+}
+
+.domain-history {
+  display: flex;
+  flex-direction: column;
+}
+
+.domain-history-row {
+  min-height: 48px;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  border-bottom: 1px solid #edf0f4;
+}
+
+.domain-history-icon {
+  width: 27px;
+  height: 27px;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  border: 1px solid #e5ebf3;
+  border-radius: 7px;
+  background: #f8fafc;
+  color: #6484b5;
+}
+
+.domain-history-copy {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.domain-history-copy b {
+  overflow: hidden;
+  color: #394a60;
+  font: 600 9px 'DM Mono', monospace;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.domain-history-copy small {
+  color: #98a3b1;
+  font-size: 8px;
+}
+
+.domain-visited-label {
+  color: #23956e;
+  font: 7px 'DM Mono', monospace;
+}
+
+.domain-history-empty {
+  padding: 15px 10px;
+  border: 1px dashed #e2e8f0;
+  border-radius: 7px;
+  color: #98a3b1;
+  font-size: 8px;
+  line-height: 1.5;
+  text-align: center;
+}
 
 .lab-canvas-wrap canvas:active {
   cursor: grabbing;
