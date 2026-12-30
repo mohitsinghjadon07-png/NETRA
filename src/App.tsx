@@ -1719,37 +1719,62 @@ export default function App({
     }
   }, [theme]);
 
-  useEffect(() => {
-    let active = true;
+ 
+useEffect(() => {
+  let active = true;
+  let retryTimer: number | undefined;
+  let attempts = 0;
 
-    setApiLoading(true);
-    setApiError('');
+  const MAX_ATTEMPTS = 12;
+  const RETRY_INTERVAL = 5000;
 
-    fetchNetraDashboard(accessToken)
-      .then((data) => {
-        if (!active) return;
+  setApiLoading(true);
+  setApiError('');
 
-        setDashboard(data);
-        setSelected(null);
-      })
-      .catch((error: unknown) => {
-        if (!active) return;
+  const connectToBackend = async () => {
+    try {
+      const data = await fetchNetraDashboard(accessToken);
 
-        setDashboard(null);
-        setApiError(
-          error instanceof Error
-            ? error.message
-            : 'Unable to connect to NETRA API.',
+      if (!active) return;
+
+      setDashboard(data);
+      setApiError('');
+      setApiLoading(false);
+      setSelected(null);
+
+    } catch (error: unknown) {
+      if (!active) return;
+
+      attempts += 1;
+
+      if (attempts < MAX_ATTEMPTS) {
+        retryTimer = window.setTimeout(
+          connectToBackend,
+          RETRY_INTERVAL,
         );
-      })
-      .finally(() => {
-        if (active) setApiLoading(false);
-      });
+        return;
+      }
 
-    return () => {
-      active = false;
-    };
-  }, [accessToken]);
+      setApiError(
+        error instanceof Error
+          ? error.message
+          : 'Unable to connect to NETRA API.',
+      );
+
+      setApiLoading(false);
+    }
+  };
+
+  connectToBackend();
+
+  return () => {
+    active = false;
+
+    if (retryTimer !== undefined) {
+      window.clearTimeout(retryTimer);
+    }
+  };
+}, [accessToken]);
 
   const stations = dashboard?.devices ?? workstations;
   const liveData = dashboard !== null;
