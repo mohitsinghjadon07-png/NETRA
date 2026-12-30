@@ -50,8 +50,10 @@ import { exportCsv } from './lib';
 import {
   fetchNetraDashboard,
   fetchApplicationActivity,
+  fetchWebsiteActivity,
   type NetraDashboardData,
   type ApplicationActivityEvent,
+  type WebsiteActivityEvent,
 } from './services/netraApi';
 
 type Page =
@@ -224,12 +226,78 @@ function DeviceInspector({
   onClose,
   onFocus,
   liveData,
+  accessToken,
 }: {
   station: Workstation | null;
   onClose: () => void;
   onFocus: () => void;
   liveData: boolean;
+  accessToken: string;
 }) {
+  const [websiteEvents, setWebsiteEvents] = useState<
+    WebsiteActivityEvent[]
+  >([]);
+  const [websiteLoading, setWebsiteLoading] = useState(false);
+  const [websiteError, setWebsiteError] = useState('');
+
+  useEffect(() => {
+    if (!station || !accessToken || !liveData) {
+      setWebsiteEvents([]);
+      setWebsiteError('');
+      setWebsiteLoading(false);
+      return;
+    }
+
+    let cancelled = false;
+
+    const loadWebsiteActivity = async () => {
+      try {
+        setWebsiteLoading(true);
+
+        const response = await fetchWebsiteActivity(
+          station.id,
+          accessToken,
+          100,
+        );
+
+        if (!cancelled) {
+          const sortedEvents = [...(response.events || [])].sort(
+            (a, b) =>
+              new Date(b.occurred_at).getTime() -
+              new Date(a.occurred_at).getTime(),
+          );
+
+          setWebsiteEvents(sortedEvents);
+          setWebsiteError('');
+        }
+      } catch (error) {
+        if (!cancelled) {
+          setWebsiteError(
+            error instanceof Error
+              ? error.message
+              : 'Unable to load website activity.',
+          );
+        }
+      } finally {
+        if (!cancelled) {
+          setWebsiteLoading(false);
+        }
+      }
+    };
+
+    loadWebsiteActivity();
+
+    const interval = window.setInterval(
+      loadWebsiteActivity,
+      5000,
+    );
+
+    return () => {
+      cancelled = true;
+      window.clearInterval(interval);
+    };
+  }, [station?.id, accessToken, liveData]);
+
   if (!station) {
     return (
       <div className="inspector-empty">
@@ -238,24 +306,34 @@ function DeviceInspector({
         </div>
         <strong>Select a workstation</strong>
         <span>
-          Select a PC in the active laboratory to inspect its details.
+          Select a PC in the laboratory to view its device details,
+          connection status, and website activity.
         </span>
       </div>
     );
   }
 
+  const latestWebsite = websiteEvents[0];
   const cpu = station.cpu;
   const memory = station.memory;
+
+  const formatTime = (value: string) => {
+    const date = new Date(value);
+
+    if (Number.isNaN(date.getTime())) {
+      return value;
+    }
+
+    return date.toLocaleString();
+  };
 
   return (
     <div className="inspector-content">
       <div className="inspector-top">
         <div>
-          <div className="overline">WORKSTATION PROFILE</div>
+          <div className="overline">ENDPOINT DETAILS</div>
           <h3>{station.id}</h3>
-          <p>
-            {station.labId} · Row {station.row} · Desk {station.desk}
-          </p>
+          <p>{station.name}</p>
         </div>
 
         <button
@@ -281,7 +359,97 @@ function DeviceInspector({
         <ChevronRight size={15} />
       </button>
 
-      <div className="inspector-section-title">SYSTEM OVERVIEW</div>
+      <div className="inspector-section-title">
+        NETWORK INFORMATION
+      </div>
+
+      <div className="info-line">
+        <span>IP address</span>
+        <b className="mono">{station.ip || 'Not reported'}</b>
+      </div>
+
+      <div className="info-line">
+        <span>MAC address</span>
+        <b className="mono">{station.mac || 'Not reported'}</b>
+      </div>
+
+      <div className="info-line">
+        <span>Operating system</span>
+        <b>{station.os || 'Not reported'}</b>
+      </div>
+
+      <div className="inspector-section-title">
+        WEBSITE ACTIVITY
+      </div>
+
+      <div className="domain-current-card">
+        <div className="domain-current-heading">
+          <Network size={15} />
+          <span>Most recently visited domain</span>
+        </div>
+
+        {websiteLoading && !latestWebsite ? (
+          <div className="domain-value">Loading activity...</div>
+        ) : latestWebsite ? (
+          <>
+            <div className="domain-value">
+              {latestWebsite.domain}
+            </div>
+            <div className="domain-time">
+              Last recorded: {formatTime(latestWebsite.occurred_at)}
+            </div>
+          </>
+        ) : (
+          <div className="domain-value domain-empty">
+            No website activity recorded
+          </div>
+        )}
+      </div>
+
+      {websiteError && (
+        <div className="domain-error">
+          {websiteError}
+        </div>
+      )}
+
+      <div className="domain-history-heading">
+        <span>RECENT DOMAINS</span>
+        <small>{websiteEvents.length} events</small>
+      </div>
+
+      {websiteEvents.length > 0 ? (
+        <div className="domain-history">
+          {websiteEvents.slice(0, 8).map((event) => (
+            <div
+              className="domain-history-row"
+              key={event.event_id}
+            >
+              <div className="domain-history-icon">
+                <Network size={13} />
+              </div>
+
+              <div className="domain-history-copy">
+                <b>{event.domain}</b>
+                <small>{formatTime(event.occurred_at)}</small>
+              </div>
+
+              <span className="domain-visited-label">
+                VISITED
+              </span>
+            </div>
+          ))}
+        </div>
+      ) : (
+        <div className="domain-history-empty">
+          {websiteLoading
+            ? 'Checking for website events...'
+            : 'Website visits will appear here when recorded by the agent.'}
+        </div>
+      )}
+
+      <div className="inspector-section-title">
+        SYSTEM OVERVIEW
+      </div>
 
       <div className="metric-grid">
         <div>
@@ -303,40 +471,17 @@ function DeviceInspector({
         </div>
       </div>
 
-      <div className="inspector-section-title">DEVICE INFORMATION</div>
-
-      {[
-        ['Laboratory', station.labId],
-        ['Row', station.row],
-        ['Desk', station.desk],
-        ['PC position', station.seat],
-        ['IP address', station.ip || 'Not reported'],
-        ['MAC address', station.mac || 'Not reported'],
-        ['Operating system', station.os || 'Not reported'],
-        ['Signed-in user', station.user || 'Not reported'],
-        [
-          'Network usage',
-          station.usage == null ? 'Not reported' : `${station.usage} Mbps`,
-        ],
-      ].map(([label, value]) => (
-        <div className="info-line" key={label}>
-          <span>{label}</span>
-          <b>{value}</b>
-        </div>
-      ))}
-
       <div className="inspector-note">
         <ShieldCheck size={15} />
         <span>
           {liveData
-            ? 'Device inventory and heartbeat status are from the NETRA API. CPU, memory and network metrics appear only when reported by an agent.'
-            : 'Demonstration data is displayed. Live endpoint information is not currently available.'}
+            ? 'Device status is based on backend heartbeat data. Website activity shows recorded domain visits, refreshed every five seconds.'
+            : 'Demonstration inventory is displayed. Live endpoint and website activity are not currently available.'}
         </span>
       </div>
     </div>
   );
 }
-
 function LabExperience({
   selected,
   setSelected,
@@ -346,6 +491,7 @@ function LabExperience({
   showLabels,
   stations,
   liveData,
+  accessToken,
 }: {
   selected: Workstation | null;
   setSelected: (station: Workstation | null) => void;
@@ -355,6 +501,7 @@ function LabExperience({
   showLabels: boolean;
   stations: Workstation[];
   liveData: boolean;
+  accessToken: string;
 }) {
   const [activeLab, setActiveLab] = useState<LabId>('Lab-2');
   const [filter, setFilter] = useState('All systems');
@@ -512,11 +659,12 @@ function LabExperience({
           </div>
 
           <DeviceInspector
-            station={selected?.labId === activeLab ? selected : null}
-            onClose={() => setSelected(null)}
-            onFocus={() => setFocusCounter(focusCounter + 1)}
-            liveData={liveData}
-          />
+              station={selected?.labId === activeLab ? selected : null}
+              onClose={() => setSelected(null)}
+              onFocus={() => setFocusCounter(focusCounter + 1)}
+              liveData={liveData}
+              accessToken={accessToken}
+            />
         </aside>
       </div>
 
@@ -1829,6 +1977,7 @@ export default function App({
               showLabels={showLabels}
               stations={stations}
               liveData={liveData}
+              accessToken={accessToken}
             />
           )}
 
