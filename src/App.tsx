@@ -4,6 +4,7 @@ import {
   useMemo,
   useState,
   type ReactNode,
+  type FormEvent,
 } from 'react';
 
 import {
@@ -51,9 +52,13 @@ import {
   fetchNetraDashboard,
   fetchApplicationActivity,
   fetchWebsiteActivity,
+  fetchWebsitePolicies,
+  createWebsitePolicy,
+  deleteWebsitePolicy,
   type NetraDashboardData,
   type ApplicationActivityEvent,
   type WebsiteActivityEvent,
+  type WebsitePolicy,
 } from './services/netraApi';
 
 type Page =
@@ -62,6 +67,7 @@ type Page =
   | 'Devices'
   | 'Alerts'
   | 'Application activity'
+  | 'Website policies'
   | 'Settings';
 
 type Theme = 'dark' | 'light';
@@ -78,6 +84,7 @@ type AppProps = {
 const labs: LabId[] = ['Lab-1', 'Lab-2', 'Lab-3', 'Lab-4'];
 
 const navigation = [
+  { title: 'Website policies' as Page, icon: ShieldCheck },
   { title: 'Overview' as Page, icon: LayoutDashboard },
   { title: '3D Laboratory' as Page, icon: Command },
   { title: 'Devices' as Page, icon: Monitor },
@@ -1464,6 +1471,289 @@ function ApplicationActivityPage({
   );
 }
 
+
+function WebsitePoliciesPage({
+  accessToken,
+}: {
+  accessToken: string;
+}) {
+  const [policies, setPolicies] = useState<WebsitePolicy[]>([]);
+  const [domain, setDomain] = useState('');
+  const [scope, setScope] = useState('global');
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [deletingId, setDeletingId] = useState<number | null>(null);
+  const [error, setError] = useState('');
+  const [message, setMessage] = useState('');
+  const [refreshKey, setRefreshKey] = useState(0);
+
+  const loadPolicies = useCallback(async () => {
+    try {
+      setLoading(true);
+      setError('');
+
+      const response = await fetchWebsitePolicies(accessToken);
+      setPolicies(response.policies || []);
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'Unable to load website policies.',
+      );
+    } finally {
+      setLoading(false);
+    }
+  }, [accessToken]);
+
+  useEffect(() => {
+    loadPolicies();
+  }, [loadPolicies, refreshKey]);
+
+  const handleCreate = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+
+    const cleanDomain = domain.trim();
+
+    if (!cleanDomain) {
+      setError('Enter a website domain.');
+      return;
+    }
+
+    try {
+      setSaving(true);
+      setError('');
+      setMessage('');
+
+      const labId =
+        scope === 'global'
+          ? null
+          : Number(scope.replace('lab-', ''));
+
+      await createWebsitePolicy(
+        accessToken,
+        cleanDomain,
+        labId,
+      );
+
+      setDomain('');
+      setScope('global');
+      setMessage('Website policy created successfully.');
+      setRefreshKey((value) => value + 1);
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'Unable to create website policy.',
+      );
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleDelete = async (policy: WebsitePolicy) => {
+    const confirmed = window.confirm(
+      `Delete the ${policy.domain} policy?`,
+    );
+
+    if (!confirmed) return;
+
+    try {
+      setDeletingId(policy.id);
+      setError('');
+      setMessage('');
+
+      await deleteWebsitePolicy(accessToken, policy.id);
+
+      setMessage(`${policy.domain} policy deleted.`);
+      setRefreshKey((value) => value + 1);
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'Unable to delete website policy.',
+      );
+    } finally {
+      setDeletingId(null);
+    }
+  };
+
+  return (
+    <div className="website-policies-page">
+      <PageHeading
+        title="Website policies"
+        eyebrow="DOMAIN ACCESS CONTROL"
+        description="Manage the domains approved for use across your college laboratories."
+        action={
+          <button
+            className="btn btn-secondary"
+            onClick={() => setRefreshKey((value) => value + 1)}
+            disabled={loading}
+          >
+            <Activity size={16} />
+            Refresh policies
+          </button>
+        }
+      />
+
+      <div className="privacy-banner">
+        <ShieldCheck size={20} />
+        <div>
+          <b>Faculty-controlled domain policies</b>
+          <p>
+            Only authorized faculty and administrators should manage
+            approved domains. Global policies apply to all laboratories.
+            Lab-specific policies apply to the selected laboratory.
+          </p>
+        </div>
+      </div>
+
+      <section className="card table-card">
+        <div className="card-header">
+          <div>
+            <div className="card-title">Add approved domain</div>
+            <div className="card-subtitle">
+              Enter a domain or website URL. NETRA normalizes it to a domain.
+            </div>
+          </div>
+        </div>
+
+        <form onSubmit={handleCreate}>
+          <div className="table-toolbar">
+            <label className="search-box">
+              <Network size={16} />
+              <input
+                value={domain}
+                onChange={(event) => setDomain(event.target.value)}
+                placeholder="Example: onlinegdb.com"
+                disabled={saving}
+              />
+            </label>
+
+            <select
+              value={scope}
+              onChange={(event) => setScope(event.target.value)}
+              disabled={saving}
+              aria-label="Policy scope"
+            >
+              <option value="global">All laboratories</option>
+              <option value="lab-1">Lab 1 only</option>
+              <option value="lab-2">Lab 2 only</option>
+              <option value="lab-3">Lab 3 only</option>
+              <option value="lab-4">Lab 4 only</option>
+            </select>
+
+            <button
+              type="submit"
+              className="btn btn-primary"
+              disabled={saving || !domain.trim()}
+            >
+              <ShieldCheck size={16} />
+              {saving ? 'Adding...' : 'Add domain'}
+            </button>
+          </div>
+        </form>
+
+        {error && (
+          <div className="privacy-banner" role="alert">
+            <AlertTriangle size={18} />
+            <div>
+              <b>Request failed</b>
+              <p>{error}</p>
+            </div>
+          </div>
+        )}
+
+        {message && (
+          <div className="privacy-banner">
+            <ShieldCheck size={18} />
+            <div>
+              <b>Success</b>
+              <p>{message}</p>
+            </div>
+          </div>
+        )}
+      </section>
+
+      <section className="card table-card">
+        <div className="card-header">
+          <div>
+            <div className="card-title">Approved domains</div>
+            <div className="card-subtitle">
+              {policies.length} configured website policies
+            </div>
+          </div>
+        </div>
+
+        {loading ? (
+          <div className="inspector-empty">
+            <Activity size={24} />
+            <strong>Loading website policies</strong>
+            <span>Retrieving approved domains from the NETRA backend.</span>
+          </div>
+        ) : policies.length === 0 ? (
+          <div className="inspector-empty">
+            <ShieldAlert size={24} />
+            <strong>No website policies configured</strong>
+            <span>Add an approved domain to begin managing website access.</span>
+          </div>
+        ) : (
+          <div className="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>DOMAIN</th>
+                  <th>SCOPE</th>
+                  <th>CREATED AT</th>
+                  <th>ACTION</th>
+                </tr>
+              </thead>
+
+              <tbody>
+                {policies.map((policy) => (
+                  <tr key={policy.id}>
+                    <td>
+                      <b>{policy.domain}</b>
+                    </td>
+
+                    <td>
+                      <span className="severity-pill severity-low">
+                        {policy.scope === 'global'
+                          ? 'All laboratories'
+                          : policy.lab_name || `Lab ${policy.lab_id}`}
+                      </span>
+                    </td>
+
+                    <td>
+                      {new Date(policy.created_at).toLocaleString()}
+                    </td>
+
+                    <td>
+                      <button
+                        className="btn btn-secondary"
+                        onClick={() => handleDelete(policy)}
+                        disabled={deletingId === policy.id}
+                      >
+                        {deletingId === policy.id
+                          ? 'Deleting...'
+                          : 'Delete'}
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+
+        <div className="table-foot">
+          A domain policy also permits its subdomains according to
+          the backend's domain-matching rules.
+        </div>
+      </section>
+    </div>
+  );
+}
+
 function SettingsPage({
   showLabels,
   setShowLabels,
@@ -2025,6 +2315,11 @@ useEffect(() => {
               liveData={liveData}
             />
           )}
+          {page === 'Website policies' && (
+  <WebsitePoliciesPage
+    accessToken={accessToken}
+  />
+)}
 
           {page === 'Settings' && (
             <SettingsPage
