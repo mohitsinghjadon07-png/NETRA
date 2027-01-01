@@ -55,10 +55,14 @@ import {
   fetchWebsitePolicies,
   createWebsitePolicy,
   deleteWebsitePolicy,
+  fetchWebsiteViolations,
+  updateWebsiteViolationStatus,
   type NetraDashboardData,
   type ApplicationActivityEvent,
   type WebsiteActivityEvent,
   type WebsitePolicy,
+  type WebsiteViolation,
+  type WebsiteViolationStatus,
 } from './services/netraApi';
 
 type Page =
@@ -68,6 +72,7 @@ type Page =
   | 'Alerts'
   | 'Application activity'
   | 'Website policies'
+  | 'Website violations'
   | 'Settings';
 
 type Theme = 'dark' | 'light';
@@ -84,8 +89,9 @@ type AppProps = {
 const labs: LabId[] = ['Lab-1', 'Lab-2', 'Lab-3', 'Lab-4'];
 
 const navigation = [
-  { title: 'Website policies' as Page, icon: ShieldCheck },
   { title: 'Overview' as Page, icon: LayoutDashboard },
+  { title: 'Website violations' as Page, icon: ShieldAlert },
+  { title: 'Website policies' as Page, icon: ShieldCheck },
   { title: '3D Laboratory' as Page, icon: Command },
   { title: 'Devices' as Page, icon: Monitor },
   { title: 'Alerts' as Page, icon: ShieldAlert },
@@ -1754,6 +1760,302 @@ function WebsitePoliciesPage({
   );
 }
 
+
+function WebsiteViolationsPage({
+  accessToken,
+}: {
+  accessToken: string;
+}) {
+  const [violations, setViolations] = useState<WebsiteViolation[]>([]);
+  const [filter, setFilter] = useState<'all' | WebsiteViolationStatus>('open');
+  const [loading, setLoading] = useState(true);
+  const [updatingId, setUpdatingId] = useState<number | null>(null);
+  const [error, setError] = useState('');
+  const [message, setMessage] = useState('');
+  const [refreshKey, setRefreshKey] = useState(0);
+
+  const loadViolations = useCallback(async () => {
+    try {
+      setLoading(true);
+      setError('');
+
+      const response = await fetchWebsiteViolations(
+        accessToken,
+        filter === 'all' ? undefined : filter,
+        200,
+      );
+
+      const sorted = [...(response.violations || [])].sort(
+        (a, b) =>
+          new Date(b.occurred_at).getTime() -
+          new Date(a.occurred_at).getTime(),
+      );
+
+      setViolations(sorted);
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'Unable to load website violations.',
+      );
+    } finally {
+      setLoading(false);
+    }
+  }, [accessToken, filter]);
+
+  useEffect(() => {
+    loadViolations();
+  }, [loadViolations, refreshKey]);
+
+  const handleStatusUpdate = async (
+    violation: WebsiteViolation,
+    status: 'acknowledged' | 'resolved',
+  ) => {
+    try {
+      setUpdatingId(violation.id);
+      setError('');
+      setMessage('');
+
+      await updateWebsiteViolationStatus(
+        accessToken,
+        violation.id,
+        status,
+      );
+
+      setMessage(
+        `${violation.domain} marked as ${status}.`,
+      );
+
+      setRefreshKey((value) => value + 1);
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'Unable to update violation status.',
+      );
+    } finally {
+      setUpdatingId(null);
+    }
+  };
+
+  const formatTime = (value: string) => {
+    const date = new Date(value);
+
+    return Number.isNaN(date.getTime())
+      ? value
+      : date.toLocaleString();
+  };
+
+  const statusLabel = (status: WebsiteViolationStatus) => {
+    switch (status) {
+      case 'open':
+        return 'Open';
+      case 'acknowledged':
+        return 'Acknowledged';
+      case 'resolved':
+        return 'Resolved';
+    }
+  };
+
+  return (
+    <div className="website-violations-page">
+      <PageHeading
+        title="Website violations"
+        eyebrow="DOMAIN POLICY ENFORCEMENT"
+        description="Review website activity that did not match the approved domain policies."
+        action={
+          <button
+            className="btn btn-secondary"
+            onClick={() => setRefreshKey((value) => value + 1)}
+            disabled={loading}
+          >
+            <Activity size={16} />
+            Refresh violations
+          </button>
+        }
+      />
+
+      <div className="privacy-banner">
+        <ShieldAlert size={20} />
+        <div>
+          <b>Website policy violations</b>
+          <p>
+            These records represent domain visits that were not
+            permitted by the applicable global or laboratory policy.
+            Review each record and update its status.
+          </p>
+        </div>
+      </div>
+
+      <section className="card table-card">
+        <div className="card-header wrap-header">
+          <div>
+            <div className="card-title">Violation records</div>
+            <div className="card-subtitle">
+              {violations.length} records in the selected status
+            </div>
+          </div>
+
+          <div className="list-tools">
+            <select
+              value={filter}
+              onChange={(event) =>
+                setFilter(
+                  event.target.value as
+                    | 'all'
+                    | WebsiteViolationStatus,
+                )
+              }
+              aria-label="Filter website violations by status"
+              disabled={loading}
+            >
+              <option value="open">Open violations</option>
+              <option value="acknowledged">Acknowledged</option>
+              <option value="resolved">Resolved</option>
+              <option value="all">All statuses</option>
+            </select>
+          </div>
+        </div>
+
+        {error && (
+          <div className="privacy-banner" role="alert">
+            <AlertTriangle size={18} />
+            <div>
+              <b>Request failed</b>
+              <p>{error}</p>
+            </div>
+          </div>
+        )}
+
+        {message && (
+          <div className="privacy-banner">
+            <ShieldCheck size={18} />
+            <div>
+              <b>Status updated</b>
+              <p>{message}</p>
+            </div>
+          </div>
+        )}
+
+        {loading ? (
+          <div className="inspector-empty">
+            <Activity size={24} />
+            <strong>Loading website violations</strong>
+            <span>
+              Retrieving violation records from the NETRA backend.
+            </span>
+          </div>
+        ) : violations.length === 0 ? (
+          <div className="inspector-empty">
+            <ShieldCheck size={24} />
+            <strong>No violations found</strong>
+            <span>
+              There are no website violations for the selected status.
+            </span>
+          </div>
+        ) : (
+          <div className="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>DOMAIN</th>
+                  <th>DEVICE</th>
+                  <th>LABORATORY</th>
+                  <th>VISITED AT</th>
+                  <th>STATUS</th>
+                  <th>ACTION</th>
+                </tr>
+              </thead>
+
+              <tbody>
+                {violations.map((violation) => (
+                  <tr key={violation.id}>
+                    <td>
+                      <b>{violation.domain}</b>
+                    </td>
+
+                    <td>
+                      <b>{violation.device_code}</b>
+                      <div className="table-foot">
+                        {violation.hostname || 'Hostname unavailable'}
+                      </div>
+                    </td>
+
+                    <td>{violation.lab_name}</td>
+
+                    <td>{formatTime(violation.occurred_at)}</td>
+
+                    <td>
+                      <span
+                        className={`severity-pill ${
+                          violation.status === 'open'
+                            ? 'severity-high'
+                            : violation.status === 'acknowledged'
+                              ? 'severity-medium'
+                              : 'severity-low'
+                        }`}
+                      >
+                        {statusLabel(violation.status)}
+                      </span>
+                    </td>
+
+                    <td>
+                      <div className="list-tools">
+                        {violation.status === 'open' && (
+                          <button
+                            className="btn btn-secondary"
+                            onClick={() =>
+                              handleStatusUpdate(
+                                violation,
+                                'acknowledged',
+                              )
+                            }
+                            disabled={updatingId === violation.id}
+                          >
+                            {updatingId === violation.id
+                              ? 'Updating...'
+                              : 'Acknowledge'}
+                          </button>
+                        )}
+
+                        {violation.status !== 'resolved' && (
+                          <button
+                            className="btn btn-primary"
+                            onClick={() =>
+                              handleStatusUpdate(
+                                violation,
+                                'resolved',
+                              )
+                            }
+                            disabled={updatingId === violation.id}
+                          >
+                            Resolve
+                          </button>
+                        )}
+
+                        {violation.status === 'resolved' && (
+                          <span className="table-foot">
+                            No action required
+                          </span>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+
+        <div className="table-foot">
+          Acknowledging a violation records that it has been reviewed.
+          Resolving it closes the violation record.
+        </div>
+      </section>
+    </div>
+  );
+}
+
 function SettingsPage({
   showLabels,
   setShowLabels,
@@ -2316,10 +2618,16 @@ useEffect(() => {
             />
           )}
           {page === 'Website policies' && (
-  <WebsitePoliciesPage
-    accessToken={accessToken}
-  />
-)}
+            <WebsitePoliciesPage
+              accessToken={accessToken}
+            />
+          )}
+
+          {page === 'Website violations' && (
+            <WebsiteViolationsPage
+              accessToken={accessToken}
+            />
+          )}
 
           {page === 'Settings' && (
             <SettingsPage
