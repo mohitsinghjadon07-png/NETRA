@@ -1,3 +1,4 @@
+
 import type { LabId, Workstation } from '../data/lab';
 
 const API_BASE_URL = (
@@ -95,13 +96,72 @@ export interface WebsiteActivityResponse {
   events: WebsiteActivityEvent[];
 }
 
+export interface WebsitePolicy {
+  id: number;
+  domain: string;
+  lab_id: number | null;
+  lab_name?: string | null;
+  scope: string;
+  created_by: string;
+  created_at: string;
+}
+
+export interface WebsitePoliciesResponse {
+  status: string;
+  count: number;
+  policies: WebsitePolicy[];
+}
+
+export interface WebsitePolicyCreateResponse {
+  status: string;
+  message: string;
+  policy: WebsitePolicy;
+}
+
+export type WebsiteViolationStatus =
+  | 'open'
+  | 'acknowledged'
+  | 'resolved';
+
+export interface WebsiteViolation {
+  id: number;
+  device_id: number;
+  website_event_id: number;
+  device_code: string;
+  hostname: string | null;
+  lab_id: number;
+  lab_name: string;
+  domain: string;
+  occurred_at: string;
+  detected_at: string;
+  status: WebsiteViolationStatus;
+}
+
+export interface WebsiteViolationsResponse {
+  status: string;
+  count: number;
+  violations: WebsiteViolation[];
+}
+
+export interface WebsiteViolationUpdateResponse {
+  status: string;
+  message: string;
+  violation: WebsiteViolation;
+}
+
 const rowX = [-4.15, 4.15];
 const deskZ = [8, 4.8, 1.6, -1.6, -4.8, -8];
 const seatOffset = [-1.15, 0, 1.15];
 
+interface RequestOptions {
+  method?: 'GET' | 'POST' | 'PATCH' | 'DELETE';
+  body?: unknown;
+}
+
 async function request<T>(
   path: string,
   accessToken: string,
+  options: RequestOptions = {},
 ): Promise<T> {
   if (!API_BASE_URL) {
     throw new Error('NETRA API URL is not configured.');
@@ -111,15 +171,26 @@ async function request<T>(
     throw new Error('Your login session is missing. Please sign in again.');
   }
 
+  const method = options.method || 'GET';
+
+  const headers: Record<string, string> = {
+    Accept: 'application/json',
+    Authorization: `Bearer ${accessToken}`,
+  };
+
+  if (options.body !== undefined) {
+    headers['Content-Type'] = 'application/json';
+  }
+
   let response: Response;
 
   try {
     response = await fetch(`${API_BASE_URL}${path}`, {
-      method: 'GET',
-      headers: {
-        Accept: 'application/json',
-        Authorization: `Bearer ${accessToken}`,
-      },
+      method,
+      headers,
+      ...(options.body !== undefined
+        ? { body: JSON.stringify(options.body) }
+        : {}),
     });
   } catch {
     throw new Error(
@@ -140,9 +211,24 @@ async function request<T>(
   }
 
   if (!response.ok) {
-    throw new Error(
-      `NETRA API request failed (${response.status}).`,
-    );
+    let message = `NETRA API request failed (${response.status}).`;
+
+    try {
+      const errorData = await response.json();
+      if (typeof errorData.detail === 'string') {
+        message = errorData.detail;
+      } else if (typeof errorData.message === 'string') {
+        message = errorData.message;
+      }
+    } catch {
+      // Keep the default error message.
+    }
+
+    throw new Error(message);
+  }
+
+  if (response.status === 204) {
+    return undefined as T;
   }
 
   try {
@@ -266,5 +352,87 @@ export async function fetchWebsiteActivity(
   return request<WebsiteActivityResponse>(
     `/api/activity/websites/${safeDeviceCode}?limit=${safeLimit}`,
     accessToken,
+  );
+}
+
+// Website policy management
+
+export async function fetchWebsitePolicies(
+  accessToken: string,
+): Promise<WebsitePoliciesResponse> {
+  return request<WebsitePoliciesResponse>(
+    '/api/policies/websites',
+    accessToken,
+  );
+}
+
+export async function createWebsitePolicy(
+  accessToken: string,
+  domain: string,
+  labId?: number | null,
+): Promise<WebsitePolicyCreateResponse> {
+  return request<WebsitePolicyCreateResponse>(
+    '/api/policies/websites',
+    accessToken,
+    {
+      method: 'POST',
+      body: {
+        domain,
+        ...(labId !== undefined && labId !== null
+          ? { lab_id: labId }
+          : {}),
+      },
+    },
+  );
+}
+
+export async function deleteWebsitePolicy(
+  accessToken: string,
+  policyId: number,
+): Promise<void> {
+  return request<void>(
+    `/api/policies/websites/${policyId}`,
+    accessToken,
+    {
+      method: 'DELETE',
+    },
+  );
+}
+
+// Website violation management
+
+export async function fetchWebsiteViolations(
+  accessToken: string,
+  status?: WebsiteViolationStatus,
+  limit = 200,
+): Promise<WebsiteViolationsResponse> {
+  const safeLimit = Math.min(500, Math.max(1, Math.trunc(limit)));
+
+  const params = new URLSearchParams({
+    limit: String(safeLimit),
+  });
+
+  if (status) {
+    params.set('status', status);
+  }
+
+  return request<WebsiteViolationsResponse>(
+    `/api/activity/website-violations?${params.toString()}`,
+    accessToken,
+  );
+}
+
+export async function updateWebsiteViolationStatus(
+  accessToken: string,
+  violationId: number,
+  status: 'acknowledged' | 'resolved',
+): Promise<WebsiteViolationUpdateResponse> {
+  return request<WebsiteViolationUpdateResponse>(
+    `/api/activity/website-violations/${violationId}`,
+    accessToken,
+    {
+      method: 'PATCH',
+      body: { status },
+    },
   );
 }
